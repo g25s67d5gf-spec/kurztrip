@@ -1,12 +1,15 @@
 import { get, getAll, requestPersistence, replaceAll } from './db.js';
-import { VISIBILITY, visibilityOf, parseLocal, emptyTrip, formatDay, daysUntil, sortDays, sortEntries } from './model.js';
+import { VISIBILITY, visibilityOf, parseLocal, relativeUntil, emptyTrip, formatDay, daysUntil, sortDays, sortEntries } from './model.js';
 import { buildExport, shareOrDownload, parseImport, applyImport } from './transfer.js';
 import { loadDemo } from './demo.js';
 import { renderMap, destroyMap } from './map.js';
 import { renderEditor, isUnlocked } from './editor.js';
+import { maybeShowUnwrap, showUnwrap, resetUnwrap } from './unwrap.js';
+import { icons } from './icons.js';
 
 const app = document.getElementById('app');
 const objectUrls = [];
+const SEEN_KEY = 'kurztrip-seen-revealed';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,26 +30,44 @@ async function loadState() {
   return { trip: meta || emptyTrip(), days: sortDays(days), entries, images: new Map(images.map((i) => [i.id, i])) };
 }
 
-// ---------- Ansichten ----------
-
-function countdownText(trip) {
-  const n = daysUntil(trip.startDate);
-  if (n === null) return '';
-  if (n > 1) return `Noch ${n} Tage`;
-  if (n === 1) return 'Morgen geht es los!';
-  if (n === 0) return 'Heute geht es los!';
-  const end = daysUntil(trip.endDate);
-  return end !== null && end >= 0 ? 'Gute Reise!' : 'Schön war es!';
+// Merkt sich, welche geheimnisvollen Einträge schon enthüllt gesehen wurden,
+// damit die Enthüllungs-Animation genau einmal läuft.
+function loadSeen() {
+  try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); }
+}
+function saveSeen(set) {
+  localStorage.setItem(SEEN_KEY, JSON.stringify([...set]));
 }
 
-/** Nächster Zeitpunkt, an dem etwas Neues sichtbar wird (oder null). */
+// ---------- Hilfen ----------
+
+function countdown(trip) {
+  const n = daysUntil(trip.startDate);
+  if (n === null) return null;
+  if (n > 1) return { big: String(n), small: 'Tage bis zur Abreise' };
+  if (n === 1) return { big: '1', small: 'Tag bis zur Abreise' };
+  if (n === 0) return { big: 'Heute', small: 'geht es los' };
+  const end = daysUntil(trip.endDate);
+  if (end !== null && end >= 0) return { big: 'Gute', small: 'Reise!' };
+  return { big: '♡', small: 'Schön war es' };
+}
+
+function dateRange(trip) {
+  const a = parseLocal(trip.startDate);
+  const b = parseLocal(trip.endDate);
+  if (!a) return '';
+  const fmt = (d, opts) => d.toLocaleDateString('de-DE', opts);
+  if (!b || +a === +b) return fmt(a, { day: 'numeric', month: 'long', year: 'numeric' });
+  if (a.getMonth() === b.getMonth()) return `${a.getDate()}.–${fmt(b, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  return `${fmt(a, { day: 'numeric', month: 'long' })} – ${fmt(b, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+}
+
+/** Nächster Zeitpunkt, an dem etwas enthüllt wird (oder null). */
 function nextReveal(state, now = new Date()) {
   let next = null;
-  for (const item of [...state.days, ...state.entries]) {
-    for (const key of ['teaserAt', 'revealAt']) {
-      const t = parseLocal(item[key]);
-      if (t && t > now && (!next || t < next)) next = t;
-    }
+  for (const e of state.entries) {
+    const t = parseLocal(e.revealAt);
+    if (t && t > now && (!next || t < next)) next = t;
   }
   return next;
 }
@@ -57,121 +78,182 @@ function formatMoment(d) {
   return `${day}, ${time} Uhr`;
 }
 
+/** Erstes Bild eines voll sichtbaren Eintrags (für Titelbilder). */
+function coverFor(state, entries, now) {
+  for (const e of entries) {
+    if (visibilityOf(e, now) !== VISIBILITY.VISIBLE) continue;
+    const img = (e.imageIds || []).map((id) => state.images.get(id)).find(Boolean);
+    if (img) return img;
+  }
+  return null;
+}
+
+// ---------- Startseite ----------
+
 function renderHome(state) {
   const { trip, days, entries } = state;
-  document.getElementById('brand').textContent = trip.title || 'Kurztrip';
   if (!days.length) {
     app.innerHTML = `
-      <section class="card empty">
-        <h1>Willkommen!</h1>
-        <p>Hier sind noch keine Reisedaten. Lade eine Kurztrip-Datei in den
-        <a href="#/einstellungen">Einstellungen</a> oder probiere die Beispieldaten aus.</p>
+      <section class="empty">
+        <div class="empty-icon">${icons.gift}</div>
+        <h1 class="large-title">Willkommen</h1>
+        <p class="secondary">Hier sind noch keine Reisedaten. Importiere eine Kurztrip-Datei oder probiere die Beispieldaten aus.</p>
+        <a class="btn primary" href="#/einstellungen">Zu den Einstellungen</a>
       </section>`;
     return;
   }
   const now = new Date();
-  const visibleDays = days.filter((d) => visibilityOf(d, now) !== VISIBILITY.HIDDEN);
+  const cd = countdown(trip);
+  const cover = coverFor(state, sortEntries(entries), now);
+  const next = nextReveal(state, now);
   app.innerHTML = `
-    <section class="hero">
-      <h1>${esc(trip.title)}</h1>
-      ${trip.subtitle ? `<p class="muted">${esc(trip.subtitle)}</p>` : ''}
-      <p class="countdown">${esc(countdownText(trip))}</p>
-      ${(() => { const n = nextReveal(state, now); return n ? `<p class="next-reveal">✨ Nächste Überraschung: ${esc(formatMoment(n))}</p>` : ''; })()}
+    <section class="hero ${cover ? 'has-image' : ''}">
+      ${cover ? `<img class="hero-img" src="${imageUrl(cover)}" alt="">` : ''}
+      <div class="hero-shade"></div>
+      <div class="hero-content">
+        <p class="eyebrow">${esc(dateRange(trip))}</p>
+        <h1 class="hero-title">${esc(trip.title || 'Unser Kurztrip')}</h1>
+        ${trip.subtitle ? `<p class="hero-sub">${esc(trip.subtitle)}</p>` : ''}
+      </div>
+      ${cd ? `<div class="hero-count"><span class="big">${esc(cd.big)}</span><span class="small">${esc(cd.small)}</span></div>` : ''}
     </section>
+
+    ${next ? `<div class="next-reveal">
+      <span class="next-icon">${icons.sparkle}</span>
+      <span><span class="label">Nächste Enthüllung</span><br><strong>${esc(formatMoment(next))}</strong></span>
+    </div>` : ''}
+
+    <h2 class="section-title">Reiseverlauf</h2>
     <ol class="day-list">
-      ${visibleDays.map((d, i) => {
-        const count = entries.filter((e) => e.dayId === d.id && visibilityOf(e, now) !== VISIBILITY.HIDDEN).length;
-        const mystery = visibilityOf(d, now) === VISIBILITY.MYSTERY;
-        return `<li><a class="card day-card" href="#/tag/${encodeURIComponent(d.id)}">
-          <span class="day-num">Tag ${days.indexOf(d) + 1}</span>
-          <span class="day-title">${mystery ? '???' : esc(d.title || formatDay(d.date))}</span>
-          <span class="muted">${esc(formatDay(d.date))} · ${count} ${count === 1 ? 'Programmpunkt' : 'Programmpunkte'}</span>
+      ${days.map((d, i) => {
+        const dayEntries = sortEntries(entries.filter((e) => e.dayId === d.id));
+        const mysteries = dayEntries.filter((e) => visibilityOf(e, now) === VISIBILITY.MYSTERY).length;
+        const img = coverFor(state, dayEntries, now);
+        return `<li><a class="day-card" href="#/tag/${encodeURIComponent(d.id)}">
+          <span class="day-thumb ${img ? '' : 'placeholder'}">${img ? `<img src="${imageUrl(img)}" alt="">` : `<span>${i + 1}</span>`}</span>
+          <span class="day-text">
+            <span class="day-num">Tag ${i + 1} · ${esc(formatDay(d.date))}</span>
+            <span class="day-title">${esc(d.title || formatDay(d.date))}</span>
+            <span class="day-meta">${dayEntries.length} ${dayEntries.length === 1 ? 'Programmpunkt' : 'Programmpunkte'}${mysteries ? ` · <span class="mystery-count">${icons.sparkle}${mysteries} ${mysteries === 1 ? 'Geheimnis' : 'Geheimnisse'}</span>` : ''}</span>
+          </span>
+          <span class="chev">${icons.chevron}</span>
         </a></li>`;
       }).join('')}
     </ol>`;
 }
 
+// ---------- Tagesansicht ----------
+
 function placeLink(place) {
-  if (!isFinite(place.lat) || !isFinite(place.lng)) return esc(place.name);
+  if (!isFinite(place.lat) || !isFinite(place.lng) || place.lat === null) return esc(place.name);
   const url = `https://maps.apple.com/?q=${encodeURIComponent(place.name || 'Ziel')}&ll=${place.lat},${place.lng}`;
   return `<a href="${url}" target="_blank" rel="noopener">${esc(place.name)}</a>`;
 }
 
-function renderEntry(e, state, now) {
+function renderEntry(e, state, now, seen, freshlyRevealed) {
   const vis = visibilityOf(e, now);
-  if (vis === VISIBILITY.HIDDEN) return '';
   const time = [e.start, e.end].filter(Boolean).join(' – ');
+  const imgs = (e.imageIds || []).map((id) => state.images.get(id)).filter(Boolean);
+
   if (vis === VISIBILITY.MYSTERY) {
-    return `<li class="card entry mystery">
-      <div class="entry-time">${esc(time)}</div>
-      <h3>Überraschung</h3>
-      ${e.teaser ? `<p>${esc(e.teaser)}</p>` : ''}
+    const reveal = parseLocal(e.revealAt);
+    const bg = imgs[0];
+    return `<li class="tl-item">
+      <div class="tl-time">${esc(e.start || '')}</div>
+      <article class="entry mystery">
+        ${bg ? `<img class="mystery-bg" src="${imageUrl(bg)}" alt="" aria-hidden="true">` : '<div class="mystery-bg gradient"></div>'}
+        <div class="mystery-shimmer"></div>
+        <div class="mystery-content">
+          <span class="mystery-badge">${icons.lock} Geheimnis</span>
+          <h3>${esc(e.title || 'Überraschung')}</h3>
+          ${time ? `<p class="mystery-time">${esc(time)}</p>` : ''}
+          ${e.teaser ? `<p class="mystery-teaser">„${esc(e.teaser)}“</p>` : ''}
+          ${reveal ? `<p class="mystery-when">${icons.sparkle} Wird enthüllt ${esc(relativeUntil(reveal, now))}</p>` : ''}
+        </div>
+      </article>
     </li>`;
   }
-  const imgs = (e.imageIds || []).map((id) => state.images.get(id)).filter(Boolean);
-  return `<li class="card entry">
-    <div class="entry-time">${esc(time)}</div>
-    <h3>${esc(e.title)}</h3>
-    ${e.place && e.place.name ? `<p class="place">📍 ${placeLink(e.place)}</p>` : ''}
-    ${e.description ? `<p>${esc(e.description)}</p>` : ''}
-    ${imgs.length ? `<div class="gallery">${imgs.map((img) => `<img src="${imageUrl(img)}" alt="" loading="lazy" data-lightbox>`).join('')}</div>` : ''}
+
+  const fresh = e.revealAt && !seen.has(e.id);
+  if (fresh) { seen.add(e.id); freshlyRevealed.push(e.id); }
+  return `<li class="tl-item">
+    <div class="tl-time">${esc(e.start || '')}</div>
+    <article class="entry ${fresh ? 'reveal-in' : ''}">
+      ${imgs.length ? `<div class="gallery">${imgs.map((img) => `<img src="${imageUrl(img)}" alt="" loading="lazy" data-lightbox>`).join('')}</div>` : ''}
+      <div class="entry-body">
+        ${e.revealAt ? `<span class="revealed-badge">${icons.sparkle} Enthüllt</span>` : ''}
+        <h3>${esc(e.title)}</h3>
+        ${time ? `<p class="meta-row">${icons.clock}<span>${esc(time)}</span></p>` : ''}
+        ${e.place && e.place.name ? `<p class="meta-row">${icons.pin}<span>${placeLink(e.place)}</span></p>` : ''}
+        ${e.description ? `<p class="desc">${esc(e.description).replace(/\n/g, '<br>')}</p>` : ''}
+      </div>
+    </article>
   </li>`;
 }
 
 function renderDay(state, dayId) {
   const day = state.days.find((d) => d.id === dayId);
   const now = new Date();
-  if (!day || visibilityOf(day, now) === VISIBILITY.HIDDEN) {
-    app.innerHTML = `<section class="card"><p>Diesen Tag gibt es (noch) nicht.</p><a href="#/">Zur Übersicht</a></section>`;
+  if (!day) {
+    app.innerHTML = `<section class="empty"><p>Diesen Tag gibt es nicht.</p><a class="btn" href="#/">Zur Übersicht</a></section>`;
     return;
   }
+  const idx = state.days.indexOf(day);
+  const seen = loadSeen();
+  const fresh = [];
   const entries = sortEntries(state.entries.filter((e) => e.dayId === day.id));
-  const items = entries.map((e) => renderEntry(e, state, now)).join('');
+  const items = entries.map((e) => renderEntry(e, state, now, seen, fresh)).join('');
+  saveSeen(seen);
   app.innerHTML = `
-    <a href="#/" class="back">‹ Übersicht</a>
-    <section class="hero small">
-      <p class="muted">Tag ${state.days.indexOf(day) + 1} · ${esc(formatDay(day.date))}</p>
-      <h1>${esc(day.title || formatDay(day.date))}</h1>
-      ${day.description ? `<p>${esc(day.description)}</p>` : ''}
-    </section>
-    ${items ? `<ol class="entry-list">${items}</ol>` : '<p class="muted center">Hier wird noch nichts verraten.</p>'}`;
+    <a href="#/" class="back">${icons.back}<span>Übersicht</span></a>
+    <header class="page-head">
+      <p class="eyebrow">Tag ${idx + 1} · ${esc(formatDay(day.date))}</p>
+      <h1 class="large-title">${esc(day.title || formatDay(day.date))}</h1>
+      ${day.description ? `<p class="secondary">${esc(day.description)}</p>` : ''}
+    </header>
+    ${items ? `<ol class="timeline">${items}</ol>` : '<p class="secondary center">Für diesen Tag ist noch nichts geplant.</p>'}
+    <nav class="day-nav">
+      ${idx > 0 ? `<a class="pill" href="#/tag/${encodeURIComponent(state.days[idx - 1].id)}">${icons.back} Tag ${idx}</a>` : '<span></span>'}
+      ${idx < state.days.length - 1 ? `<a class="pill" href="#/tag/${encodeURIComponent(state.days[idx + 1].id)}">Tag ${idx + 2} ${icons.chevron}</a>` : '<span></span>'}
+    </nav>`;
+  if (fresh.length) celebrate();
 }
+
+/** Kleiner Funkenregen, wenn gerade etwas enthüllt wurde. */
+function celebrate() {
+  import('./unwrap.js').then((m) => m.confetti && m.confetti(1200, 70));
+}
+
+// ---------- Einstellungen ----------
 
 function renderSettings(state) {
   const total = state.days.length + state.entries.length;
   app.innerHTML = `
-    <a href="#/" class="back">‹ Übersicht</a>
-    <h1>Einstellungen</h1>
+    <a href="#/" class="back">${icons.back}<span>Übersicht</span></a>
+    <h1 class="large-title">Einstellungen</h1>
 
-    <section class="card">
-      <h2>Reise bearbeiten</h2>
-      <p class="muted">Tage, Programmpunkte, Orte, Bilder und Freischaltzeiten ändern. Nur mit Code.</p>
-      <div class="btn-row"><a href="#/bearbeiten" class="btn primary">${isUnlocked() ? 'Weiter bearbeiten' : 'Bearbeitungsmodus öffnen'}</a></div>
-    </section>
+    <h2 class="group-title">Reise</h2>
+    <div class="group">
+      <a class="row" href="#/bearbeiten"><span class="row-icon blue">${icons.pencil}</span><span class="row-label">${isUnlocked() ? 'Weiter bearbeiten' : 'Reise bearbeiten'}</span><span class="row-detail">${icons.lock}</span><span class="chev">${icons.chevron}</span></a>
+      <button class="row" id="btn-replay"><span class="row-icon pink">${icons.gift}</span><span class="row-label">Geschenk-Enthüllung abspielen</span><span class="chev">${icons.play}</span></button>
+    </div>
 
-    <section class="card">
-      <h2>Daten übertragen</h2>
-      <p class="muted">Alle Reisedaten inklusive Bilder liegen nur auf diesem iPhone.
-      Exportiere sie als Datei und öffne sie auf dem anderen iPhone über „Importieren“.</p>
-      <div class="btn-row">
-        <button id="btn-export" class="btn primary" ${total ? '' : 'disabled'}>Exportieren</button>
-        <label class="btn">Importieren<input id="inp-import" type="file" accept=".json,application/json" hidden></label>
-      </div>
-      <p id="transfer-status" class="status" role="status"></p>
-    </section>
+    <h2 class="group-title">Daten übertragen</h2>
+    <div class="group">
+      <button class="row" id="btn-export" ${total ? '' : 'disabled'}><span class="row-icon green">${icons.share}</span><span class="row-label">Exportieren</span></button>
+      <label class="row"><span class="row-icon orange">${icons.download}</span><span class="row-label">Importieren</span><input id="inp-import" type="file" accept=".json,application/json" hidden></label>
+    </div>
+    <p class="group-foot" id="transfer-status" role="status">Alle Reisedaten inklusive Bilder liegen nur auf diesem iPhone. Exportiere sie als Datei und importiere sie auf dem anderen iPhone.</p>
 
-    <section class="card">
-      <h2>Ausprobieren</h2>
-      <p class="muted">Lädt eine kleine Beispielreise. Vorhandene Daten werden dabei ersetzt.</p>
-      <div class="btn-row">
-        <button id="btn-demo" class="btn">Beispieldaten laden</button>
-        <button id="btn-reset" class="btn danger">Alles löschen</button>
-      </div>
-    </section>
-
-    <p class="muted center small">Gespeichert: ${state.days.length} Tage, ${state.entries.length} Programmpunkte, ${state.images.size} Bilder</p>`;
+    <h2 class="group-title">Ausprobieren</h2>
+    <div class="group">
+      <button class="row" id="btn-demo"><span class="row-icon gray">${icons.sparkle}</span><span class="row-label">Beispieldaten laden</span></button>
+      <button class="row destructive" id="btn-reset"><span class="row-icon red">${icons.trash}</span><span class="row-label">Alle Daten löschen</span></button>
+    </div>
+    <p class="group-foot">Gespeichert: ${state.days.length} Tage, ${state.entries.length} Programmpunkte, ${state.images.size} Bilder</p>`;
 
   const status = document.getElementById('transfer-status');
+  document.getElementById('btn-replay').onclick = () => { resetUnwrap(); showUnwrap(state.trip); };
   document.getElementById('btn-export').onclick = async () => {
     status.textContent = 'Export wird erstellt …';
     try {
@@ -200,11 +282,14 @@ function renderSettings(state) {
   document.getElementById('btn-demo').onclick = async () => {
     if (total && !confirm('Vorhandene Daten durch Beispieldaten ersetzen?')) return;
     await loadDemo();
+    localStorage.removeItem(SEEN_KEY);
     location.hash = '#/';
   };
   document.getElementById('btn-reset').onclick = async () => {
     if (!confirm('Wirklich alle Reisedaten auf diesem iPhone löschen?')) return;
     await replaceAll({});
+    localStorage.removeItem(SEEN_KEY);
+    resetUnwrap();
     location.hash = '#/';
     route();
   };
@@ -220,7 +305,7 @@ let lastSignature = '';
 
 /** Kurzer Fingerabdruck, was gerade sichtbar ist. Ändert er sich, wird neu gezeichnet. */
 function visibilitySignature(state, now = new Date()) {
-  return [...state.days, ...state.entries].map((i) => visibilityOf(i, now)[0]).join('');
+  return state.entries.map((i) => visibilityOf(i, now)[0]).join('');
 }
 
 async function route() {
@@ -240,6 +325,7 @@ async function route() {
   else if (page === 'bearbeiten') { await renderEditor(app, [param, param2], route); setTab(''); }
   else { renderHome(state); setTab('programm'); }
   window.scrollTo(0, 0);
+  if (page !== 'bearbeiten' && page !== 'einstellungen' && state.days.length) maybeShowUnwrap(state.trip);
 }
 
 // Freischaltungen live übernehmen, ohne dass die App neu geöffnet werden muss.
@@ -250,6 +336,11 @@ async function checkForReveals() {
 }
 setInterval(checkForReveals, 30000);
 document.addEventListener('visibilitychange', checkForReveals);
+
+// Titelleiste wird beim Scrollen leicht milchig.
+window.addEventListener('scroll', () => {
+  document.body.classList.toggle('scrolled', window.scrollY > 8);
+}, { passive: true });
 
 // ---------- Bildbetrachter ----------
 
@@ -263,7 +354,7 @@ app.addEventListener('click', (ev) => {
   const all = [...img.closest('.gallery').querySelectorAll('img')];
   lightbox = document.createElement('div');
   lightbox.className = 'lightbox';
-  lightbox.innerHTML = `<button class="lightbox-close" aria-label="Schließen">✕</button>
+  lightbox.innerHTML = `<button class="lightbox-close" aria-label="Schließen">${icons.close}</button>
     <div class="lightbox-track">${all.map((i) => `<img src="${i.src}" alt="">`).join('')}</div>`;
   lightbox.addEventListener('click', closeLightbox);
   document.body.appendChild(lightbox);
@@ -272,6 +363,11 @@ app.addEventListener('click', (ev) => {
   track.scrollLeft = all.indexOf(img) * track.clientWidth;
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+
+// Icons in der festen Navigation
+document.querySelector('[data-icon=gear]').innerHTML = icons.gear;
+document.querySelector('[data-tab=programm] .tab-ico').innerHTML = icons.calendar;
+document.querySelector('[data-tab=karte] .tab-ico').innerHTML = icons.map;
 
 window.addEventListener('hashchange', route);
 route();

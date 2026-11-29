@@ -24,17 +24,27 @@ export function parseLocal(value) {
 
 /**
  * Wie viel darf die beschenkte Person gerade sehen?
- * - vor teaserAt: verborgen
- * - zwischen teaserAt und revealAt: geheimnisvoll (nur Uhrzeit + Teaser-Text)
- * - ab revealAt: alles
- * Ohne teaserAt bleibt ein Eintrag bis revealAt komplett verborgen.
+ * - vor revealAt: geheimnisvoll (Titel, Uhrzeit und Andeutung sichtbar, Ort/Beschreibung/Bilder nicht)
+ * - ab revealAt (oder ohne revealAt): alles
+ * Tage sind immer sichtbar. (Ältere Daten mit teaserAt werden wie „geheimnisvoll“ behandelt.)
  */
 export function visibilityOf(item, now = new Date()) {
+  if (item && 'date' in item && !('dayId' in item)) return VISIBILITY.VISIBLE; // Tag
   const reveal = parseLocal(item.revealAt);
   if (!reveal || now >= reveal) return VISIBILITY.VISIBLE;
-  const teaser = parseLocal(item.teaserAt);
-  if (teaser && now >= teaser) return VISIBILITY.MYSTERY;
-  return VISIBILITY.HIDDEN;
+  return VISIBILITY.MYSTERY;
+}
+
+/** „in 2 Tagen“, „in 3 Std.“, „in 12 Min.“ */
+export function relativeUntil(target, now = new Date()) {
+  const ms = target - now;
+  if (ms <= 0) return 'jetzt';
+  const min = Math.ceil(ms / 60000);
+  if (min < 60) return `in ${min} Min.`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `in ${h} Std.${min % 60 ? ` ${min % 60} Min.` : ''}`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? `in 1 Tag${h % 24 ? ` ${h % 24} Std.` : ''}` : `in ${d} Tagen`;
 }
 
 export function emptyTrip() {
