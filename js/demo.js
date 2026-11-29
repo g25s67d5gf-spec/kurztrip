@@ -28,14 +28,14 @@ export async function loadDemo() {
   const d2 = { id: uid(), date: iso(addDays(1)), title: 'Überraschungstag', description: '', revealAt: '' };
 
   const entries = [
-    { id: uid(), dayId: d1.id, order: 0, title: 'Zugfahrt', description: 'Abfahrt am Hauptbahnhof.', start: '09:00', end: '12:30',
-      place: { name: 'Hauptbahnhof', lat: 48.1402, lng: 11.5600 }, imageIds: [], teaserAt: '', teaser: '', revealAt: '' },
+    { id: uid(), dayId: d1.id, order: 0, title: 'Zugfahrt', description: 'Ankunft am Hauptbahnhof.', start: '09:00', end: '12:30',
+      place: { name: 'Wien Hauptbahnhof', lat: 48.1852, lng: 16.3763 }, imageIds: [], teaserAt: '', teaser: '', revealAt: '' },
     { id: uid(), dayId: d1.id, order: 1, title: 'Hotel am Fluss', description: 'Einchecken und kurz ausruhen.', start: '14:00', end: '',
       place: { name: 'Hotel am Fluss', lat: 48.2082, lng: 16.3738 }, imageIds: [img2.id], teaserAt: '', teaser: '', revealAt: '' },
     { id: uid(), dayId: d1.id, order: 2, title: 'Spaziergang durch die Altstadt', description: 'Ganz entspannt.', start: '16:00', end: '18:00',
       place: { name: 'Altstadt', lat: 48.2086, lng: 16.3725 }, imageIds: [img1.id], teaserAt: '', teaser: '', revealAt: '' },
-    { id: uid(), dayId: d2.id, order: 0, title: 'Geheime Aktivität', description: 'Das wird ein Spaß.', start: '15:00', end: '17:00',
-      place: null, imageIds: [], teaserAt: `${iso(addDays(0))}T00:00`, teaser: 'Bequeme Schuhe anziehen!', revealAt: `${iso(addDays(1))}T14:00` },
+    { id: uid(), dayId: d2.id, order: 0, title: 'Riesenrad im Prater', description: 'Das wird ein Spaß.', start: '15:00', end: '17:00',
+      place: { name: 'Wiener Riesenrad', lat: 48.2166, lng: 16.3959 }, imageIds: [], teaserAt: `${iso(addDays(0))}T00:00`, teaser: 'Bequeme Schuhe anziehen!', revealAt: `${iso(addDays(1))}T14:00` },
     { id: uid(), dayId: d2.id, order: 1, title: 'Abendessen', description: 'Noch völlig geheim.', start: '19:30', end: '',
       place: null, imageIds: [], teaserAt: '', teaser: '', revealAt: `${iso(addDays(1))}T19:00` },
   ];
