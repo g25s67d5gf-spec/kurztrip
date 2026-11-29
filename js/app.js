@@ -3,6 +3,7 @@ import { VISIBILITY, visibilityOf, parseLocal, emptyTrip, formatDay, daysUntil, 
 import { buildExport, shareOrDownload, parseImport, applyImport } from './transfer.js';
 import { loadDemo } from './demo.js';
 import { renderMap, destroyMap } from './map.js';
+import { renderEditor, isUnlocked } from './editor.js';
 
 const app = document.getElementById('app');
 const objectUrls = [];
@@ -143,6 +144,12 @@ function renderSettings(state) {
     <h1>Einstellungen</h1>
 
     <section class="card">
+      <h2>Reise bearbeiten</h2>
+      <p class="muted">Tage, Programmpunkte, Orte, Bilder und Freischaltzeiten ändern. Nur mit Code.</p>
+      <div class="btn-row"><a href="#/bearbeiten" class="btn primary">${isUnlocked() ? 'Weiter bearbeiten' : 'Bearbeitungsmodus öffnen'}</a></div>
+    </section>
+
+    <section class="card">
       <h2>Daten übertragen</h2>
       <p class="muted">Alle Reisedaten inklusive Bilder liegen nur auf diesem iPhone.
       Exportiere sie als Datei und öffne sie auf dem anderen iPhone über „Importieren“.</p>
@@ -222,19 +229,20 @@ async function route() {
   const state = await loadState();
   lastSignature = visibilitySignature(state);
   const hash = location.hash.replace(/^#/, '') || '/';
-  const [, page, param] = hash.split('/');
+  const [, page, param, param2] = hash.split('/');
   document.body.classList.toggle('map-page', page === 'karte');
   if (page !== 'karte') destroyMap();
   if (page === 'tag' && param) { renderDay(state, decodeURIComponent(param)); setTab('programm'); }
   else if (page === 'karte') { renderMap(app, state, param ? decodeURIComponent(param) : null); setTab('karte'); }
   else if (page === 'einstellungen') { renderSettings(state); setTab(''); }
+  else if (page === 'bearbeiten') { await renderEditor(app, [param, param2], route); setTab(''); }
   else { renderHome(state); setTab('programm'); }
   window.scrollTo(0, 0);
 }
 
 // Freischaltungen live übernehmen, ohne dass die App neu geöffnet werden muss.
 async function checkForReveals() {
-  if (document.hidden || location.hash.startsWith('#/einstellungen')) return;
+  if (document.hidden || location.hash.startsWith('#/einstellungen') || location.hash.startsWith('#/bearbeiten')) return;
   const state = await loadState();
   if (visibilitySignature(state) !== lastSignature) route();
 }
