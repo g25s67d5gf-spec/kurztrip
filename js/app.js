@@ -231,6 +231,8 @@ async function route() {
   const hash = location.hash.replace(/^#/, '') || '/';
   const [, page, param, param2] = hash.split('/');
   document.body.classList.toggle('map-page', page === 'karte');
+  document.body.classList.toggle('edit-page', page === 'bearbeiten');
+  document.getElementById('brand').textContent = state.trip.title || 'Kurztrip';
   if (page !== 'karte') destroyMap();
   if (page === 'tag' && param) { renderDay(state, decodeURIComponent(param)); setTab('programm'); }
   else if (page === 'karte') { renderMap(app, state, param ? decodeURIComponent(param) : null); setTab('karte'); }
@@ -276,5 +278,11 @@ route();
 requestPersistence();
 
 if ('serviceWorker' in navigator) {
+  // Neue App-Version: einmal neu laden, damit sie sofort aktiv ist.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) { reloaded = true; location.reload(); }
+  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

@@ -223,3 +223,8 @@ a.edit-item > span:first-child { flex: 1; }
   opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 3000;
 }
 .save-flash.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Schritt 4: Feinschliff ---------- */
+.edit-page .tabbar { display: none; }
+.edit-page { padding-bottom: env(safe-area-inset-bottom); }
+.edit-page .save-flash { bottom: calc(20px + env(safe-area-inset-bottom)); }
