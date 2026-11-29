@@ -1,0 +1,481 @@
+// Bearbeitungsmodus: geschützt durch einen Code, alles wird sofort lokal gespeichert.
+import { get, getAll, put, remove } from './db.js';
+import { uid, hashCode, emptyTrip, formatDay, sortDays, sortEntries, visibilityOf, VISIBILITY } from './model.js';
+
+const UNLOCK_KEY = 'kurztrip-edit-unlocked';
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function isUnlocked() {
+  return sessionStorage.getItem(UNLOCK_KEY) === '1';
+}
+
+export function lockEditor() {
+  sessionStorage.removeItem(UNLOCK_KEY);
+}
+
+let flashTimer;
+function flash(text = 'Gespeichert') {
+  let el = document.getElementById('save-flash');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'save-flash';
+    el.className = 'save-flash';
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => el.classList.remove('show'), 1200);
+}
+
+// ---------- Sperrbildschirm ----------
+
+export async function renderLock(app, onUnlocked) {
+  const trip = (await get('meta', 'trip')) || emptyTrip();
+  const hasCode = !!trip.editCodeHash;
+  app.innerHTML = `
+    <section class="card lock">
+      <div class="lock-icon">🎁</div>
+      <h1>Stopp!</h1>
+      <p>Hier geht es zum <strong>Bearbeitungsmodus</strong>. Dort ist die ganze Reise zu sehen,
+      inklusive aller Überraschungen.</p>
+      <p><strong>Wenn du beschenkt wurdest: Bitte nicht weitergehen</strong>, sonst ist die Überraschung dahin.</p>
+      <form id="lock-form" class="form">
+        ${hasCode
+          ? `<label>Code<input id="code" type="password" inputmode="numeric" autocomplete="off" required></label>`
+          : `<p class="muted">Lege einen Code fest, mit dem der Bearbeitungsmodus geöffnet wird. Er wird beim Export mitgenommen.</p>
+             <label>Neuer Code<input id="code" type="password" inputmode="numeric" autocomplete="new-password" minlength="4" required></label>
+             <label>Code wiederholen<input id="code2" type="password" inputmode="numeric" autocomplete="new-password" required></label>`}
+        <p id="lock-error" class="error" role="alert"></p>
+        <div class="btn-row">
+          <a href="#/" class="btn">Zurück</a>
+          <button class="btn primary" type="submit">${hasCode ? 'Entsperren' : 'Code festlegen'}</button>
+        </div>
+      </form>
+    </section>`;
+  document.getElementById('lock-form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const code = document.getElementById('code').value.trim();
+    const err = document.getElementById('lock-error');
+    if (!hasCode) {
+      if (code.length < 4) { err.textContent = 'Bitte mindestens 4 Zeichen.'; return; }
+      if (code !== document.getElementById('code2').value.trim()) { err.textContent = 'Die Codes stimmen nicht überein.'; return; }
+      await put('meta', { ...trip, editCodeHash: await hashCode(code) });
+    } else if ((await hashCode(code)) !== trip.editCodeHash) {
+      err.textContent = 'Falscher Code.';
+      return;
+    }
+    sessionStorage.setItem(UNLOCK_KEY, '1');
+    onUnlocked();
+  };
+}
+
+// ---------- Sichtbarkeit (für Tage und Programmpunkte) ----------
+
+function modeOf(item) {
+  if (!item.revealAt) return 'open';
+  return item.teaserAt ? 'mystery' : 'hidden';
+}
+
+function visibilityFields(item, withTeaserText) {
+  const mode = modeOf(item);
+  return `
+    <fieldset class="vis" data-mode="${mode}">
+      <legend>Sichtbarkeit</legend>
+      <label>Wann zu sehen?
+        <select name="mode">
+          <option value="open" ${mode === 'open' ? 'selected' : ''}>Sofort sichtbar</option>
+          <option value="hidden" ${mode === 'hidden' ? 'selected' : ''}>Verborgen bis …</option>
+          <option value="mystery" ${mode === 'mystery' ? 'selected' : ''}>Erst geheimnisvoll, dann sichtbar</option>
+        </select>
+      </label>
+      <label class="only-mystery">Geheimnisvoll angedeutet ab
+        <input type="datetime-local" name="teaserAt" value="${esc(item.teaserAt)}">
+      </label>
+      ${withTeaserText ? `<label class="only-mystery">Andeutung (z. B. „Bequeme Schuhe anziehen!“)
+        <input type="text" name="teaser" value="${esc(item.teaser)}"></label>` : ''}
+      <label class="not-open">Komplett sichtbar ab
+        <input type="datetime-local" name="revealAt" value="${esc(item.revealAt)}">
+      </label>
+    </fieldset>`;
+}
+
+function readVisibility(form, item) {
+  const mode = form.elements.mode.value;
+  form.querySelector('.vis').dataset.mode = mode;
+  const revealAt = form.elements.revealAt.value;
+  const teaserAt = form.elements.teaserAt.value;
+  if (mode === 'open') return { ...item, revealAt: '', teaserAt: '' };
+  // Ohne Datum bleibt der Eintrag sichtbar, damit nichts versehentlich verschwindet.
+  if (mode === 'hidden') return { ...item, revealAt, teaserAt: '' };
+  return { ...item, revealAt, teaserAt, teaser: form.elements.teaser ? form.elements.teaser.value : item.teaser };
+}
+
+function badge(item) {
+  const v = visibilityOf(item);
+  const mode = modeOf(item);
+  if (mode === 'open') return '';
+  const label = v === VISIBILITY.VISIBLE ? 'freigeschaltet' : v === VISIBILITY.MYSTERY ? 'geheimnisvoll' : 'verborgen';
+  return `<span class="badge badge-${v}">${label}</span>`;
+}
+
+// ---------- Übersicht ----------
+
+async function renderOverview(app) {
+  const trip = (await get('meta', 'trip')) || emptyTrip();
+  const days = sortDays(await getAll('days'));
+  const entries = await getAll('entries');
+  app.innerHTML = `
+    <div class="edit-bar"><span>✏️ Bearbeitungsmodus</span><button id="btn-lock" class="btn small">Beenden</button></div>
+    <h1>Reise bearbeiten</h1>
+    <form id="trip-form" class="card form">
+      <label>Titel<input name="title" value="${esc(trip.title)}"></label>
+      <label>Untertitel<input name="subtitle" value="${esc(trip.subtitle)}" placeholder="z. B. Ein Wochenende nur für uns"></label>
+      <div class="row">
+        <label>Erster Tag<input type="date" name="startDate" value="${esc(trip.startDate)}"></label>
+        <label>Letzter Tag<input type="date" name="endDate" value="${esc(trip.endDate)}"></label>
+      </div>
+    </form>
+    <h2>Tage</h2>
+    <ol class="edit-list">
+      ${days.map((d, i) => `<li><a class="card edit-item" href="#/bearbeiten/tag/${encodeURIComponent(d.id)}">
+        <span><strong>Tag ${i + 1}: ${esc(d.title || 'Ohne Titel')}</strong> ${badge(d)}<br>
+        <span class="muted">${esc(formatDay(d.date) || 'kein Datum')} · ${entries.filter((e) => e.dayId === d.id).length} Programmpunkte</span></span>
+        <span class="chev">›</span></a></li>`).join('')}
+    </ol>
+    <button id="btn-add-day" class="btn primary wide">+ Tag hinzufügen</button>
+    <form id="code-form" class="card form">
+      <h2>Code ändern</h2>
+      <label>Neuer Code<input name="code" type="password" inputmode="numeric" autocomplete="new-password" minlength="4"></label>
+      <button class="btn" type="submit">Code speichern</button>
+    </form>`;
+
+  document.getElementById('btn-lock').onclick = () => { lockEditor(); location.hash = '#/'; };
+  const tripForm = document.getElementById('trip-form');
+  tripForm.addEventListener('change', async () => {
+    const f = tripForm.elements;
+    const current = (await get('meta', 'trip')) || emptyTrip();
+    await put('meta', { ...current, title: f.title.value.trim(), subtitle: f.subtitle.value.trim(), startDate: f.startDate.value, endDate: f.endDate.value });
+    document.getElementById('brand').textContent = f.title.value.trim() || 'Kurztrip';
+    flash();
+  });
+  document.getElementById('btn-add-day').onclick = async () => {
+    const last = days[days.length - 1];
+    let date = trip.startDate || '';
+    if (last && last.date) {
+      const d = new Date(last.date + 'T12:00');
+      d.setDate(d.getDate() + 1);
+      date = d.toISOString().slice(0, 10);
+    }
+    const day = { id: uid(), date, title: '', description: '', revealAt: '', teaserAt: '' };
+    await put('days', day);
+    location.hash = `#/bearbeiten/tag/${encodeURIComponent(day.id)}`;
+  };
+  document.getElementById('code-form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const code = ev.target.elements.code.value.trim();
+    if (code.length < 4) { flash('Mindestens 4 Zeichen'); return; }
+    const current = (await get('meta', 'trip')) || emptyTrip();
+    await put('meta', { ...current, editCodeHash: await hashCode(code) });
+    ev.target.reset();
+    flash('Code geändert');
+  };
+}
+
+// ---------- Tag ----------
+
+async function renderDayEditor(app, dayId) {
+  const day = await get('days', dayId);
+  if (!day) { location.hash = '#/bearbeiten'; return; }
+  const entries = sortEntries((await getAll('entries')).filter((e) => e.dayId === dayId));
+  app.innerHTML = `
+    <a href="#/bearbeiten" class="back">‹ Alle Tage</a>
+    <form id="day-form" class="card form">
+      <label>Datum<input type="date" name="date" value="${esc(day.date)}"></label>
+      <label>Titel<input name="title" value="${esc(day.title)}" placeholder="z. B. Anreise"></label>
+      <label>Beschreibung<textarea name="description" rows="2">${esc(day.description)}</textarea></label>
+      ${visibilityFields(day, false)}
+    </form>
+    <h2>Programmpunkte</h2>
+    <p class="muted small">Zum Umsortieren am Griff ☰ ziehen.</p>
+    <ol id="entry-list" class="edit-list">
+      ${entries.map((e) => `<li data-id="${esc(e.id)}" class="card edit-item">
+        <span class="handle" aria-label="Verschieben">☰</span>
+        <a class="grow" href="#/bearbeiten/eintrag/${encodeURIComponent(e.id)}">
+          <strong>${esc(e.start || '--:--')} ${esc(e.title || 'Ohne Titel')}</strong> ${badge(e)}<br>
+          <span class="muted small">${esc(e.place?.name || 'kein Ort')} · ${(e.imageIds || []).length} Bilder</span>
+        </a><span class="chev">›</span></li>`).join('')}
+    </ol>
+    <button id="btn-add-entry" class="btn primary wide">+ Programmpunkt hinzufügen</button>
+    <button id="btn-del-day" class="btn danger wide">Tag löschen</button>`;
+
+  const form = document.getElementById('day-form');
+  form.addEventListener('change', async () => {
+    const f = form.elements;
+    const updated = readVisibility(form, { ...day, date: f.date.value, title: f.title.value.trim(), description: f.description.value.trim() });
+    Object.assign(day, updated);
+    await put('days', day);
+    flash();
+  });
+
+  if (window.Sortable) {
+    window.Sortable.create(document.getElementById('entry-list'), {
+      handle: '.handle', animation: 150, forceFallback: true, fallbackTolerance: 3,
+      onEnd: async () => {
+        const ids = [...document.querySelectorAll('#entry-list li')].map((li) => li.dataset.id);
+        for (const e of entries) {
+          const order = ids.indexOf(e.id);
+          if (e.order !== order) { e.order = order; await put('entries', e); }
+        }
+        flash('Reihenfolge gespeichert');
+      },
+    });
+  }
+
+  document.getElementById('btn-add-entry').onclick = async () => {
+    const entry = { id: uid(), dayId, order: entries.length, title: '', description: '', start: '', end: '',
+      place: null, imageIds: [], teaserAt: '', teaser: '', revealAt: '' };
+    await put('entries', entry);
+    location.hash = `#/bearbeiten/eintrag/${encodeURIComponent(entry.id)}`;
+  };
+  document.getElementById('btn-del-day').onclick = async () => {
+    if (!confirm(`Diesen Tag mit ${entries.length} Programmpunkten löschen?`)) return;
+    for (const e of entries) await deleteEntry(e);
+    await remove('days', dayId);
+    location.hash = '#/bearbeiten';
+  };
+}
+
+async function deleteEntry(entry) {
+  for (const id of entry.imageIds || []) await remove('images', id);
+  await remove('entries', entry.id);
+}
+
+// ---------- Bilder ----------
+
+async function compressImage(file, maxSize = 1600, quality = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Bild konnte nicht gelesen werden.'));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSize / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', quality));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// ---------- Ort wählen ----------
+
+let pickerMap;
+
+function setupPlacePicker(entry, save) {
+  const L = window.L;
+  const el = document.getElementById('place-map');
+  if (!L || !el) return;
+  if (pickerMap) { pickerMap.remove(); pickerMap = null; }
+  pickerMap = L.map(el);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(pickerMap);
+  let marker;
+  const setMarker = (lat, lng) => {
+    if (marker) marker.setLatLng([lat, lng]);
+    else marker = L.marker([lat, lng], { draggable: true }).addTo(pickerMap).on('dragend', () => {
+      const p = marker.getLatLng();
+      save({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) });
+    });
+  };
+  if (entry.place && isFinite(entry.place.lat)) {
+    setMarker(entry.place.lat, entry.place.lng);
+    pickerMap.setView([entry.place.lat, entry.place.lng], 15);
+  } else {
+    pickerMap.setView([51.1, 10.4], 5);
+  }
+  pickerMap.on('click', (ev) => {
+    setMarker(ev.latlng.lat, ev.latlng.lng);
+    save({ lat: +ev.latlng.lat.toFixed(6), lng: +ev.latlng.lng.toFixed(6) });
+  });
+
+  const results = document.getElementById('place-results');
+  document.getElementById('btn-place-search').onclick = async () => {
+    const q = document.getElementById('place-query').value.trim();
+    if (!q) return;
+    results.innerHTML = '<li class="muted">Suche …</li>';
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=de&q=${encodeURIComponent(q)}`);
+      const list = await res.json();
+      if (!list.length) { results.innerHTML = '<li class="muted">Nichts gefunden.</li>'; return; }
+      results.innerHTML = list.map((r, i) => `<li><button type="button" class="link" data-i="${i}">${esc(r.display_name)}</button></li>`).join('');
+      results.querySelectorAll('button').forEach((b) => {
+        b.onclick = () => {
+          const r = list[+b.dataset.i];
+          const lat = +(+r.lat).toFixed(6);
+          const lng = +(+r.lon).toFixed(6);
+          setMarker(lat, lng);
+          pickerMap.setView([lat, lng], 16);
+          const nameInput = document.querySelector('#entry-form [name=placeName]');
+          if (!nameInput.value.trim()) nameInput.value = r.name || r.display_name.split(',')[0];
+          save({ lat, lng, name: nameInput.value.trim() });
+          results.innerHTML = '';
+        };
+      });
+    } catch {
+      results.innerHTML = '<li class="muted">Suche nicht möglich (keine Verbindung?). Tippe stattdessen auf die Karte.</li>';
+    }
+  };
+}
+
+// ---------- Programmpunkt ----------
+
+async function renderEntryEditor(app, entryId) {
+  const entry = await get('entries', entryId);
+  if (!entry) { location.hash = '#/bearbeiten'; return; }
+  const days = sortDays(await getAll('days'));
+  const images = (await Promise.all((entry.imageIds || []).map((id) => get('images', id)))).filter(Boolean);
+  const urls = images.map((img) => URL.createObjectURL(img.blob));
+
+  app.innerHTML = `
+    <a href="#/bearbeiten/tag/${encodeURIComponent(entry.dayId)}" class="back">‹ Zurück zum Tag</a>
+    <form id="entry-form" class="card form">
+      <label>Titel<input name="title" value="${esc(entry.title)}" placeholder="z. B. Abendessen im …"></label>
+      <div class="row">
+        <label>Beginn<input type="time" name="start" value="${esc(entry.start)}"></label>
+        <label>Ende<input type="time" name="end" value="${esc(entry.end)}"></label>
+      </div>
+      <label>Tag
+        <select name="dayId">${days.map((d, i) => `<option value="${esc(d.id)}" ${d.id === entry.dayId ? 'selected' : ''}>Tag ${i + 1}: ${esc(d.title || formatDay(d.date))}</option>`).join('')}</select>
+      </label>
+      <label>Beschreibung<textarea name="description" rows="4">${esc(entry.description)}</textarea></label>
+      ${visibilityFields(entry, true)}
+      <fieldset>
+        <legend>Ort</legend>
+        <label>Name des Ortes<input name="placeName" value="${esc(entry.place?.name)}"></label>
+        <div class="search-row">
+          <input id="place-query" type="search" placeholder="Adresse oder Ort suchen" enterkeyhint="search">
+          <button id="btn-place-search" type="button" class="btn">Suchen</button>
+        </div>
+        <ul id="place-results" class="results"></ul>
+        <div id="place-map" class="place-map"></div>
+        <p class="muted small">Auf die Karte tippen oder den Pin ziehen, um den Ort festzulegen.</p>
+        <button id="btn-place-clear" type="button" class="btn small">Ort entfernen</button>
+      </fieldset>
+    </form>
+    <section class="card">
+      <h2>Bilder</h2>
+      <p class="muted small">Zum Umsortieren ziehen. Das erste Bild wird zuerst gezeigt.</p>
+      <ul id="image-list" class="image-grid">
+        ${images.map((img, i) => `<li data-id="${esc(img.id)}"><img src="${urls[i]}" alt="">
+          <button type="button" class="img-del" aria-label="Bild löschen">✕</button></li>`).join('')}
+      </ul>
+      <label class="btn primary">+ Bilder hinzufügen<input id="inp-images" type="file" accept="image/*" multiple hidden></label>
+      <p id="img-status" class="status"></p>
+    </section>
+    <button id="btn-del-entry" class="btn danger wide">Programmpunkt löschen</button>`;
+
+  const form = document.getElementById('entry-form');
+  const save = async (placePatch) => {
+    const f = form.elements;
+    let place = entry.place;
+    if (placePatch) place = { ...(place || {}), ...placePatch };
+    if (place) place = { ...place, name: f.placeName.value.trim() || place.name || '' };
+    else if (f.placeName.value.trim()) place = { name: f.placeName.value.trim(), lat: null, lng: null };
+    const updated = readVisibility(form, {
+      ...entry, title: f.title.value.trim(), start: f.start.value, end: f.end.value,
+      description: f.description.value.trim(), dayId: f.dayId.value, place,
+    });
+    if (updated.dayId !== entry.dayId) {
+      updated.order = (await getAll('entries')).filter((e) => e.dayId === updated.dayId).length;
+      document.querySelector('a.back').href = `#/bearbeiten/tag/${encodeURIComponent(updated.dayId)}`;
+    }
+    Object.assign(entry, updated);
+    await put('entries', entry);
+    flash();
+  };
+  form.addEventListener('change', (ev) => { if (ev.target.id !== 'place-query') save(); });
+  document.getElementById('place-query').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); document.getElementById('btn-place-search').click(); }
+  });
+  document.getElementById('btn-place-clear').onclick = async () => {
+    entry.place = null;
+    form.elements.placeName.value = '';
+    await put('entries', entry);
+    renderEntryEditor(app, entryId);
+  };
+  setupPlacePicker(entry, save);
+
+  const list = document.getElementById('image-list');
+  if (window.Sortable) {
+    window.Sortable.create(list, {
+      animation: 150, forceFallback: true, fallbackTolerance: 3, filter: '.img-del', preventOnFilter: false, delay: 250, delayOnTouchOnly: true,
+      onEnd: async () => {
+        entry.imageIds = [...list.querySelectorAll('li')].map((li) => li.dataset.id);
+        await put('entries', entry);
+        flash('Reihenfolge gespeichert');
+      },
+    });
+  }
+  list.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.img-del');
+    if (!btn) return;
+    const id = btn.closest('li').dataset.id;
+    if (!confirm('Dieses Bild löschen?')) return;
+    entry.imageIds = entry.imageIds.filter((x) => x !== id);
+    await remove('images', id);
+    await put('entries', entry);
+    btn.closest('li').remove();
+    flash('Bild gelöscht');
+  });
+  document.getElementById('inp-images').onchange = async (ev) => {
+    const files = [...ev.target.files];
+    ev.target.value = '';
+    const status = document.getElementById('img-status');
+    for (let i = 0; i < files.length; i++) {
+      status.textContent = `Bild ${i + 1} von ${files.length} wird verkleinert …`;
+      try {
+        const blob = await compressImage(files[i]);
+        const img = { id: uid(), type: 'image/jpeg', blob };
+        await put('images', img);
+        entry.imageIds = [...(entry.imageIds || []), img.id];
+        await put('entries', entry);
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    }
+    status.textContent = '';
+    renderEntryEditor(app, entryId);
+  };
+
+  document.getElementById('btn-del-entry').onclick = async () => {
+    if (!confirm('Diesen Programmpunkt löschen?')) return;
+    await deleteEntry(entry);
+    location.hash = `#/bearbeiten/tag/${encodeURIComponent(entry.dayId)}`;
+  };
+
+  return () => urls.forEach((u) => URL.revokeObjectURL(u));
+}
+
+// ---------- Einstieg ----------
+
+let cleanup;
+
+export async function renderEditor(app, parts, rerender) {
+  if (cleanup) { cleanup(); cleanup = null; }
+  if (pickerMap) { pickerMap.remove(); pickerMap = null; }
+  if (!isUnlocked()) { await renderLock(app, rerender); return; }
+  const [kind, id] = parts;
+  if (kind === 'tag' && id) await renderDayEditor(app, decodeURIComponent(id));
+  else if (kind === 'eintrag' && id) cleanup = await renderEntryEditor(app, decodeURIComponent(id));
+  else await renderOverview(app);
+}
