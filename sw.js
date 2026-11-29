@@ -1,5 +1,5 @@
 // Offline-Cache für den App-Code. Die Reisedaten liegen getrennt in IndexedDB.
-const CACHE = 'kurztrip-v6';
+const CACHE = 'kurztrip-v7';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/model.js', 'js/transfer.js', 'js/demo.js', 'js/map.js', 'js/editor.js', 'js/icons.js', 'js/unwrap.js', 'js/packing.js',
@@ -9,7 +9,11 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'no-cache' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -24,8 +28,10 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // cache: 'no-cache' umgeht den HTTP-Cache des Browsers, damit nie alte und neue
+  // Programmdateien gemischt werden (sonst kann die App nach einem Update leer bleiben).
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

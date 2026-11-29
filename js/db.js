@@ -15,8 +15,17 @@ function open() {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Öffnet eine neuere App-Version die Datenbank, gibt diese Seite sie frei.
+      db.onversionchange = () => { db.close(); location.reload(); };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
+    // Eine ältere, noch offene App-Instanz blockiert das Update der Datenbank.
+    req.onblocked = () => {
+      window.dispatchEvent(new CustomEvent('kurztrip-db-blocked'));
+    };
   });
   return dbPromise;
 }

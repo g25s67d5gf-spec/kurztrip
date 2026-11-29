@@ -28,6 +28,33 @@
     <a href="#/karte" data-tab="karte"><span class="tab-ico"></span>Karte</a>
     <a href="#/packliste" data-tab="packliste"><span class="tab-ico"></span>Packliste</a>
   </nav>
+  <div id="boot-error" class="boot-error" hidden>
+    <p><strong>Die App wird gerade aktualisiert.</strong></p>
+    <p>Deine Reisedaten bleiben erhalten.</p>
+    <button id="boot-reload" class="btn primary">Neu laden</button>
+  </div>
+  <script>
+    // Notfall-Anzeige: Wenn die App nicht startet (z. B. halb geladenes Update),
+    // erscheint nach kurzer Zeit ein Knopf, der den Programm-Cache leert und neu lädt.
+    // Die Reisedaten (IndexedDB) werden dabei nicht angefasst.
+    (function () {
+      function show() {
+        var main = document.getElementById('app');
+        if (main && main.children.length) return;
+        document.getElementById('boot-error').hidden = false;
+      }
+      window.addEventListener('error', function () { setTimeout(show, 500); });
+      window.addEventListener('kurztrip-db-blocked', function () { setTimeout(show, 1500); });
+      setTimeout(show, 6000);
+      document.getElementById('boot-reload').onclick = function () {
+        var done = function () { location.reload(); };
+        var tasks = [];
+        if (window.caches) tasks.push(caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }));
+        if (navigator.serviceWorker) tasks.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }));
+        Promise.all(tasks).then(done, done);
+      };
+    })();
+  </script>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="vendor/sortable/Sortable.min.js"></script>
   <script type="module" src="js/app.js"></script>
