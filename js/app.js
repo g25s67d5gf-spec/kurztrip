@@ -106,7 +106,7 @@ function renderHome(state) {
   }
   const now = new Date();
   const cd = countdown(trip);
-  const cover = coverFor(state, sortEntries(entries), now);
+  const cover = (trip.coverImageId && state.images.get(trip.coverImageId)) || coverFor(state, sortEntries(entries), now);
   const next = nextReveal(state, now);
   app.innerHTML = `
     <section class="hero ${cover ? 'has-image' : ''}">
