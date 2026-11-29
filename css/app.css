@@ -687,3 +687,15 @@ legend { font-size: 15px; font-weight: 600; padding: 0 0 8px; color: var(--label
   gap: 10px; padding: 24px; text-align: center; background: var(--bg); color: var(--label);
 }
 .boot-error .btn { margin-top: 12px; }
+
+/* Titelbild-Vorschau im Bearbeitungsmodus */
+.cover-preview {
+  position: relative; height: 150px; border-radius: 16px; overflow: hidden; margin-top: 12px;
+  display: flex; align-items: flex-end; padding: 14px; color: #fff;
+  background:
+    radial-gradient(120% 90% at 0% 0%, #5e5ce6 0%, transparent 60%),
+    radial-gradient(100% 80% at 100% 20%, #ff375f 0%, transparent 55%), #1c1c1e;
+}
+.cover-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-preview::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.6)); }
+.cover-title { position: relative; z-index: 1; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }

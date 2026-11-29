@@ -125,6 +125,8 @@ async function renderOverview(app) {
   const trip = (await get('meta', 'trip')) || emptyTrip();
   const days = sortDays(await getAll('days'));
   const entries = await getAll('entries');
+  const coverImg = trip.coverImageId ? await get('images', trip.coverImageId) : null;
+  const coverUrl = coverImg ? URL.createObjectURL(coverImg.blob) : '';
   app.innerHTML = `
     <div class="edit-bar"><span>${icons.pencil} Bearbeitungsmodus</span><button id="btn-lock" class="btn small">Beenden</button></div>
     <h1 class="large-title">Reise bearbeiten</h1>
@@ -136,6 +138,19 @@ async function renderOverview(app) {
         <label>Letzter Tag<input type="date" name="endDate" value="${esc(trip.endDate)}"></label>
       </div>
     </form>
+    <section class="card">
+      <h2>Titelbild der Übersicht</h2>
+      <p class="muted small">Hintergrund der großen Tafel auf der Startseite, z. B. ein Bild, das auf das Reiseziel einstimmt. Ohne eigenes Bild wird das erste sichtbare Bild eines Programmpunkts genommen.</p>
+      <div class="cover-preview ${coverUrl ? '' : 'empty'}">
+        ${coverUrl ? `<img src="${coverUrl}" alt="">` : ''}
+        <span class="cover-title">${esc(trip.title || 'Unser Kurztrip')}</span>
+      </div>
+      <div class="btn-row">
+        <label class="btn primary">${coverUrl ? 'Bild ändern' : 'Bild wählen'}<input id="inp-cover" type="file" accept="image/*" hidden></label>
+        ${coverUrl ? '<button id="btn-cover-del" class="btn danger" type="button">Entfernen</button>' : ''}
+      </div>
+      <p id="cover-status" class="status"></p>
+    </section>
     <h2 class="section-title">Tage</h2>
     <p class="muted small">Zum Umsortieren am Griff ⠿ links ziehen. Die Daten bleiben an ihrer Stelle, die Inhalte wandern mit.</p>
     <ol id="day-list" class="edit-list">
@@ -154,6 +169,33 @@ async function renderOverview(app) {
     </form>`;
 
   document.getElementById('btn-lock').onclick = () => { lockEditor(); location.hash = '#/'; };
+  document.getElementById('inp-cover').onchange = async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    const status = document.getElementById('cover-status');
+    status.textContent = 'Bild wird vorbereitet …';
+    try {
+      const blob = await compressImage(file, 2000, 0.85);
+      const img = { id: uid(), type: 'image/jpeg', blob };
+      await put('images', img);
+      const current = (await get('meta', 'trip')) || emptyTrip();
+      if (current.coverImageId) await remove('images', current.coverImageId);
+      await put('meta', { ...current, coverImageId: img.id });
+      flash('Titelbild gespeichert');
+      renderOverview(app);
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  };
+  const coverDel = document.getElementById('btn-cover-del');
+  if (coverDel) coverDel.onclick = async () => {
+    const current = (await get('meta', 'trip')) || emptyTrip();
+    if (current.coverImageId) await remove('images', current.coverImageId);
+    await put('meta', { ...current, coverImageId: '' });
+    flash('Titelbild entfernt');
+    renderOverview(app);
+  };
   const tripForm = document.getElementById('trip-form');
   tripForm.addEventListener('change', async () => {
     const f = tripForm.elements;
