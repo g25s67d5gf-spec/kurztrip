@@ -137,11 +137,14 @@ async function renderOverview(app) {
       </div>
     </form>
     <h2 class="section-title">Tage</h2>
-    <ol class="edit-list">
-      ${days.map((d, i) => `<li><a class="card edit-item" href="#/bearbeiten/tag/${encodeURIComponent(d.id)}">
-        <span><strong>Tag ${i + 1}: ${esc(d.title || 'Ohne Titel')}</strong> ${badge(d)}<br>
-        <span class="muted">${esc(formatDay(d.date) || 'kein Datum')} · ${entries.filter((e) => e.dayId === d.id).length} Programmpunkte</span></span>
-        <span class="chev">›</span></a></li>`).join('')}
+    <p class="muted small">Zum Umsortieren am Griff ⠿ links ziehen. Die Daten bleiben an ihrer Stelle, die Inhalte wandern mit.</p>
+    <ol id="day-list" class="edit-list">
+      ${days.map((d, i) => `<li data-id="${esc(d.id)}" class="card edit-item">
+        <span class="handle" aria-label="Verschieben">${icons.grip}</span>
+        <a class="grow" href="#/bearbeiten/tag/${encodeURIComponent(d.id)}">
+          <strong>Tag ${i + 1}: ${esc(d.title || 'Ohne Titel')}</strong><br>
+          <span class="muted small">${esc(formatDay(d.date) || 'kein Datum')} · ${entries.filter((e) => e.dayId === d.id).length} Programmpunkte</span>
+        </a><span class="chev">${icons.chevron}</span></li>`).join('')}
     </ol>
     <button id="btn-add-day" class="btn primary wide">+ Tag hinzufügen</button>
     <form id="code-form" class="card form">
@@ -159,6 +162,24 @@ async function renderOverview(app) {
     document.getElementById('brand').textContent = f.title.value.trim() || 'Kurztrip';
     flash();
   });
+  if (window.Sortable) {
+    window.Sortable.create(document.getElementById('day-list'), {
+      handle: '.handle', animation: 150, forceFallback: true, fallbackTolerance: 3,
+      onEnd: async (ev) => {
+        if (ev.oldIndex === ev.newIndex) return;
+        // Die Daten bleiben in ihrer Reihenfolge, die Tage (mit Programmpunkten) wandern.
+        const slots = days.map((d) => d.date);
+        const ids = [...document.querySelectorAll('#day-list li')].map((li) => li.dataset.id);
+        for (let i = 0; i < ids.length; i++) {
+          const day = days.find((d) => d.id === ids[i]);
+          if (day.date !== slots[i]) await moveDayToDate(day, slots[i], entries);
+        }
+        flash('Reihenfolge gespeichert');
+        renderOverview(app);
+      },
+    });
+  }
+
   document.getElementById('btn-add-day').onclick = async () => {
     const last = days[days.length - 1];
     let date = trip.startDate || '';
@@ -180,6 +201,27 @@ async function renderOverview(app) {
     ev.target.reset();
     flash('Code geändert');
   };
+}
+
+/**
+ * Setzt einen Tag auf ein neues Datum und verschiebt die Enthüllungszeiten seiner
+ * Programmpunkte um dieselbe Anzahl Tage, damit sie zum neuen Datum passen.
+ */
+async function moveDayToDate(day, newDate, allEntries) {
+  const oldD = day.date ? new Date(day.date + 'T12:00') : null;
+  const newD = newDate ? new Date(newDate + 'T12:00') : null;
+  const deltaDays = oldD && newD ? Math.round((newD - oldD) / 86400000) : 0;
+  day.date = newDate;
+  await put('days', day);
+  if (!deltaDays) return;
+  for (const e of allEntries.filter((x) => x.dayId === day.id && x.revealAt)) {
+    const r = new Date(e.revealAt);
+    if (isNaN(r)) continue;
+    r.setDate(r.getDate() + deltaDays);
+    const pad = (n) => String(n).padStart(2, '0');
+    e.revealAt = `${r.getFullYear()}-${pad(r.getMonth() + 1)}-${pad(r.getDate())}T${pad(r.getHours())}:${pad(r.getMinutes())}`;
+    await put('entries', e);
+  }
 }
 
 // ---------- Tag ----------
@@ -211,6 +253,7 @@ async function renderDayEditor(app, dayId) {
   const form = document.getElementById('day-form');
   form.addEventListener('change', async () => {
     const f = form.elements;
+    if (f.date.value !== day.date) await moveDayToDate(day, f.date.value, await getAll('entries'));
     const updated = { ...day, date: f.date.value, title: f.title.value.trim(), description: f.description.value.trim(), revealAt: '', teaserAt: '' };
     Object.assign(day, updated);
     await put('days', day);
