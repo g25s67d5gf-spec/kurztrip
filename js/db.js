@@ -1,7 +1,7 @@
 // Lokale Datenhaltung in IndexedDB. Nichts davon landet im GitHub-Repository.
 const DB_NAME = 'kurztrip';
-const DB_VERSION = 1;
-export const STORES = ['meta', 'days', 'entries', 'images'];
+const DB_VERSION = 2;
+export const STORES = ['meta', 'days', 'entries', 'images', 'files', 'packing'];
 
 let dbPromise;
 
