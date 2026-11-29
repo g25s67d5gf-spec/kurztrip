@@ -14,6 +14,14 @@ zwischen Geräten übertragen.
 2. Auf **Teilen** tippen und **„Zum Home-Bildschirm“** wählen.
 3. Die App immer über das Symbol auf dem Home-Bildschirm öffnen. Nur dort bleiben die Daten dauerhaft gespeichert.
 
+## Anhänge und Packliste
+
+- Im Bearbeitungsmodus kann jeder Programmpunkt Dateien wie Tickets (PDF, Bilder, …) bekommen. Bei „geheimnisvoll“
+  sind sie erst nach der Enthüllung sichtbar. In der Ansicht öffnen sie sich mit einem Tipp, über „Teilen“ lassen sie
+  sich z. B. in Dateien oder Wallet sichern.
+- Der Tab **Packliste** ist für beide da und braucht keinen Code: Dinge nach Kategorie hinzufügen, abhaken,
+  Vorschläge laden. Anhänge und Packliste werden mit exportiert.
+
 ## Geschenk-Enthüllung
 
 Beim ersten Öffnen mit Reisedaten erscheint ein Geschenk: dreimal antippen, dann das Reiseticket freirubbeln.

@@ -26,6 +26,10 @@ export async function buildExport() {
   for (const img of data.images) {
     images.push({ id: img.id, type: img.type, data: await blobToBase64(img.blob) });
   }
+  const files = [];
+  for (const f of data.files) {
+    files.push({ id: f.id, name: f.name, type: f.type, size: f.size, data: await blobToBase64(f.blob) });
+  }
   const payload = {
     format: FORMAT,
     version: FORMAT_VERSION,
@@ -34,6 +38,8 @@ export async function buildExport() {
     days: data.days,
     entries: data.entries,
     images,
+    files,
+    packing: data.packing,
   };
   const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
   const name = `kurztrip-${stamp}.json`;
@@ -76,6 +82,8 @@ export async function parseImport(file) {
     days: payload.days || [],
     entries: payload.entries || [],
     images: (payload.images || []).map((i) => ({ id: i.id, type: i.type, blob: base64ToBlob(i.data, i.type) })),
+    files: (payload.files || []).map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, blob: base64ToBlob(f.data, f.type || 'application/octet-stream') })),
+    packing: payload.packing || [],
   };
 }
 

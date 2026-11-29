@@ -6,6 +6,8 @@ import { renderMap, destroyMap } from './map.js';
 import { renderEditor, isUnlocked } from './editor.js';
 import { maybeShowUnwrap, showUnwrap, resetUnwrap } from './unwrap.js';
 import { icons } from './icons.js';
+import { renderPacking } from './packing.js';
+import { fileSize } from './editor.js';
 
 const app = document.getElementById('app');
 const objectUrls = [];
@@ -26,8 +28,8 @@ function releaseUrls() {
 }
 
 async function loadState() {
-  const [meta, days, entries, images] = await Promise.all([get('meta', 'trip'), getAll('days'), getAll('entries'), getAll('images')]);
-  return { trip: meta || emptyTrip(), days: sortDays(days), entries, images: new Map(images.map((i) => [i.id, i])) };
+  const [meta, days, entries, images, files] = await Promise.all([get('meta', 'trip'), getAll('days'), getAll('entries'), getAll('images'), getAll('files')]);
+  return { trip: meta || emptyTrip(), days: sortDays(days), entries, images: new Map(images.map((i) => [i.id, i])), files: new Map(files.map((f) => [f.id, f])) };
 }
 
 // Merkt sich, welche geheimnisvollen Einträge schon enthüllt gesehen wurden,
@@ -186,9 +188,19 @@ function renderEntry(e, state, now, seen, freshlyRevealed) {
         ${time ? `<p class="meta-row">${icons.clock}<span>${esc(time)}</span></p>` : ''}
         ${e.place && e.place.name ? `<p class="meta-row">${icons.pin}<span>${placeLink(e.place)}</span></p>` : ''}
         ${e.description ? `<p class="desc">${esc(e.description).replace(/\n/g, '<br>')}</p>` : ''}
+        ${attachments(e, state)}
       </div>
     </article>
   </li>`;
+}
+
+function attachments(e, state) {
+  const files = (e.fileIds || []).map((id) => state.files.get(id)).filter(Boolean);
+  if (!files.length) return '';
+  return `<ul class="attachments">${files.map((f) => `<li><button class="attachment" data-file="${esc(f.id)}">
+    <span class="attach-ico">${/pdf/.test(f.type) ? icons.ticket : icons.doc}</span>
+    <span class="attach-name">${esc(f.name)}<small>${esc(fileSize(f.size))}</small></span>
+    <span class="chev">${icons.chevron}</span></button></li>`).join('')}</ul>`;
 }
 
 function renderDay(state, dayId) {
@@ -250,7 +262,7 @@ function renderSettings(state) {
       <button class="row" id="btn-demo"><span class="row-icon gray">${icons.sparkle}</span><span class="row-label">Beispieldaten laden</span></button>
       <button class="row destructive" id="btn-reset"><span class="row-icon red">${icons.trash}</span><span class="row-label">Alle Daten löschen</span></button>
     </div>
-    <p class="group-foot">Gespeichert: ${state.days.length} Tage, ${state.entries.length} Programmpunkte, ${state.images.size} Bilder</p>`;
+    <p class="group-foot">Gespeichert: ${state.days.length} Tage, ${state.entries.length} Programmpunkte, ${state.images.size} Bilder, ${state.files.size} Anhänge</p>`;
 
   const status = document.getElementById('transfer-status');
   document.getElementById('btn-replay').onclick = () => { resetUnwrap(); showUnwrap(state.trip); };
@@ -322,15 +334,16 @@ async function route() {
   if (page === 'tag' && param) { renderDay(state, decodeURIComponent(param)); setTab('programm'); }
   else if (page === 'karte') { renderMap(app, state, param ? decodeURIComponent(param) : null); setTab('karte'); }
   else if (page === 'einstellungen') { renderSettings(state); setTab(''); }
+  else if (page === 'packliste') { await renderPacking(app); setTab('packliste'); }
   else if (page === 'bearbeiten') { await renderEditor(app, [param, param2], route); setTab(''); }
   else { renderHome(state); setTab('programm'); }
   window.scrollTo(0, 0);
-  if (page !== 'bearbeiten' && page !== 'einstellungen' && state.days.length) maybeShowUnwrap(state.trip);
+  if (!['bearbeiten', 'einstellungen', 'packliste'].includes(page) && state.days.length) maybeShowUnwrap(state.trip);
 }
 
 // Freischaltungen live übernehmen, ohne dass die App neu geöffnet werden muss.
 async function checkForReveals() {
-  if (document.hidden || location.hash.startsWith('#/einstellungen') || location.hash.startsWith('#/bearbeiten')) return;
+  if (document.hidden || /^#\/(einstellungen|bearbeiten|packliste)/.test(location.hash)) return;
   const state = await loadState();
   if (visibilitySignature(state) !== lastSignature) route();
 }
@@ -364,10 +377,51 @@ app.addEventListener('click', (ev) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
 
+// ---------- Anhänge öffnen ----------
+
+app.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-file]');
+  if (!btn) return;
+  const rec = await get('files', btn.dataset.file);
+  if (!rec) return;
+  const file = new File([rec.blob], rec.name, { type: rec.type });
+  const url = URL.createObjectURL(file);
+  const isImage = /^image\//.test(rec.type);
+  const isPdf = /pdf/.test(rec.type);
+  lightbox = document.createElement('div');
+  lightbox.className = 'lightbox doc-viewer';
+  lightbox.innerHTML = `
+    <div class="doc-bar">
+      <button class="doc-btn" data-act="close">Fertig</button>
+      <span class="doc-title">${esc(rec.name)}</span>
+      <button class="doc-btn" data-act="share" aria-label="Teilen">${icons.share}</button>
+    </div>
+    <div class="doc-body">
+      ${isImage ? `<img src="${url}" alt="">`
+        : isPdf ? `<iframe src="${url}" title="${esc(rec.name)}"></iframe>`
+        : `<div class="doc-fallback">${icons.doc}<p>${esc(rec.name)}</p><p class="small">Diese Datei kann hier nicht angezeigt werden. Über „Teilen“ kannst du sie in einer passenden App öffnen.</p></div>`}
+    </div>`;
+  document.body.appendChild(lightbox);
+  document.body.classList.add('no-scroll');
+  lightbox.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'close') { closeLightbox(); URL.revokeObjectURL(url); }
+    if (act === 'share') {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: rec.name }); } catch { /* abgebrochen */ }
+      } else {
+        const a = document.createElement('a');
+        a.href = url; a.download = rec.name; document.body.appendChild(a); a.click(); a.remove();
+      }
+    }
+  });
+});
+
 // Icons in der festen Navigation
 document.querySelector('[data-icon=gear]').innerHTML = icons.gear;
 document.querySelector('[data-tab=programm] .tab-ico').innerHTML = icons.calendar;
 document.querySelector('[data-tab=karte] .tab-ico').innerHTML = icons.map;
+document.querySelector('[data-tab=packliste] .tab-ico').innerHTML = icons.bag;
 
 window.addEventListener('hashchange', route);
 route();

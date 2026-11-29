@@ -202,7 +202,7 @@ async function renderDayEditor(app, dayId) {
         <span class="handle" aria-label="Verschieben">${icons.grip}</span>
         <a class="grow" href="#/bearbeiten/eintrag/${encodeURIComponent(e.id)}">
           <strong>${esc(e.start || '--:--')} ${esc(e.title || 'Ohne Titel')}</strong> ${badge(e)}<br>
-          <span class="muted small">${esc(e.place?.name || 'kein Ort')} · ${(e.imageIds || []).length} Bilder</span>
+          <span class="muted small">${esc(e.place?.name || 'kein Ort')} · ${(e.imageIds || []).length} Bilder${(e.fileIds || []).length ? ` · ${(e.fileIds || []).length} Anhänge` : ''}</span>
         </a><span class="chev">›</span></li>`).join('')}
     </ol>
     <button id="btn-add-entry" class="btn primary wide">+ Programmpunkt hinzufügen</button>
@@ -247,7 +247,15 @@ async function renderDayEditor(app, dayId) {
 
 async function deleteEntry(entry) {
   for (const id of entry.imageIds || []) await remove('images', id);
+  for (const id of entry.fileIds || []) await remove('files', id);
   await remove('entries', entry.id);
+}
+
+export function fileSize(bytes) {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 // ---------- Bilder ----------
@@ -340,6 +348,7 @@ async function renderEntryEditor(app, entryId) {
   if (!entry) { location.hash = '#/bearbeiten'; return; }
   const days = sortDays(await getAll('days'));
   const images = (await Promise.all((entry.imageIds || []).map((id) => get('images', id)))).filter(Boolean);
+  const files = (await Promise.all((entry.fileIds || []).map((id) => get('files', id)))).filter(Boolean);
   const urls = images.map((img) => URL.createObjectURL(img.blob));
 
   app.innerHTML = `
@@ -379,6 +388,18 @@ async function renderEntryEditor(app, entryId) {
       </ul>
       <label class="btn primary">+ Bilder hinzufügen<input id="inp-images" type="file" accept="image/*" multiple hidden></label>
       <p id="img-status" class="status"></p>
+    </section>
+    <section class="card">
+      <h2>Anhänge</h2>
+      <p class="muted small">Tickets, Reservierungen oder andere Dateien (z. B. PDF). Bei „geheimnisvoll“ erst nach der Enthüllung sichtbar.</p>
+      <ul class="attach-list">
+        ${files.map((f) => `<li data-id="${esc(f.id)}">
+          <span class="attach-ico">${icons.doc}</span>
+          <span class="attach-name"><input class="attach-rename" value="${esc(f.name)}" aria-label="Dateiname"><small>${esc(fileSize(f.size))}</small></span>
+          <button type="button" class="attach-del" aria-label="Anhang löschen">${icons.trash}</button></li>`).join('')}
+      </ul>
+      <label class="btn primary">${icons.clip} Datei anhängen<input id="inp-files" type="file" multiple hidden></label>
+      <p id="file-status" class="status"></p>
     </section>
     <button id="btn-del-entry" class="btn danger wide">Programmpunkt löschen</button>`;
 
@@ -456,6 +477,43 @@ async function renderEntryEditor(app, entryId) {
     status.textContent = '';
     renderEntryEditor(app, entryId);
   };
+
+  // Anhänge
+  document.getElementById('inp-files').onchange = async (ev) => {
+    const picked = [...ev.target.files];
+    ev.target.value = '';
+    const status = document.getElementById('file-status');
+    for (const f of picked) {
+      if (f.size > 15 * 1024 * 1024 && !confirm(`„${f.name}“ ist ${fileSize(f.size)} groß und macht den Export langsam. Trotzdem anhängen?`)) continue;
+      status.textContent = `${f.name} wird gespeichert …`;
+      const rec = { id: uid(), name: f.name, type: f.type || 'application/octet-stream', size: f.size, blob: f };
+      await put('files', rec);
+      entry.fileIds = [...(entry.fileIds || []), rec.id];
+      await put('entries', entry);
+    }
+    status.textContent = '';
+    renderEntryEditor(app, entryId);
+  };
+  document.querySelector('.attach-list').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.attach-del');
+    if (!btn) return;
+    const id = btn.closest('li').dataset.id;
+    if (!confirm('Diesen Anhang löschen?')) return;
+    entry.fileIds = (entry.fileIds || []).filter((x) => x !== id);
+    await remove('files', id);
+    await put('entries', entry);
+    btn.closest('li').remove();
+    flash('Anhang gelöscht');
+  });
+  document.querySelector('.attach-list').addEventListener('change', async (ev) => {
+    if (!ev.target.classList.contains('attach-rename')) return;
+    const id = ev.target.closest('li').dataset.id;
+    const rec = await get('files', id);
+    if (!rec) return;
+    rec.name = ev.target.value.trim() || rec.name;
+    await put('files', rec);
+    flash();
+  });
 
   document.getElementById('btn-del-entry').onclick = async () => {
     if (!confirm('Diesen Programmpunkt löschen?')) return;
