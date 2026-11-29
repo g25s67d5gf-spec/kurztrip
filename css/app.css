@@ -699,3 +699,58 @@ legend { font-size: 15px; font-weight: 600; padding: 0 0 8px; color: var(--label
 .cover-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cover-preview::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.6)); }
 .cover-title { position: relative; z-index: 1; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+
+/* ---------- Mehrere Trips ---------- */
+.row-icon.purple { background: var(--purple); }
+.row-value { color: var(--secondary); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.center-row { justify-content: center; }
+
+.trip-switch {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 6px 10px 6px 12px; border-radius: 999px;
+  background: var(--bg-elevated); box-shadow: var(--shadow); color: var(--label); font-size: 14px; font-weight: 600;
+}
+.trip-switch .ico { width: 16px; height: 16px; color: var(--purple); }
+.trip-switch .ico:last-child { color: var(--tertiary); width: 14px; height: 14px; }
+
+.trip-list { list-style: none; padding: 0; margin: 20px 0 24px; display: flex; flex-direction: column; gap: 12px; }
+.trip-card {
+  display: flex; align-items: center; background: var(--bg-elevated); border-radius: var(--radius); box-shadow: var(--shadow);
+  overflow: hidden; animation: rise .5s var(--ease) both;
+}
+.trip-card.current { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.trip-open { flex: 1; display: flex; align-items: center; gap: 14px; padding: 12px; border: 0; background: none; font: inherit; color: var(--label); text-align: left; cursor: pointer; min-width: 0; }
+.trip-thumb {
+  width: 72px; height: 72px; border-radius: 14px; overflow: hidden; flex: none; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, #5e5ce6, #ff375f);
+}
+.trip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.trip-thumb .ico { width: 32px; height: 32px; }
+.trip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trip-text strong { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trip-text span { font-size: 14px; color: var(--secondary); }
+.trip-text .trip-badge { align-self: flex-start; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; }
+.trip-del { border: 0; background: none; color: var(--tertiary); padding: 16px; display: grid; place-items: center; }
+.trip-del .ico { width: 20px; height: 20px; }
+
+/* Auswahlfenster (Action Sheet) */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 7000; background: rgba(0,0,0,0); display: flex; align-items: flex-end; justify-content: center;
+  padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); transition: background .2s;
+}
+.sheet-backdrop.show { background: rgba(0,0,0,.35); }
+.sheet-backdrop.hide { background: rgba(0,0,0,0); }
+.sheet {
+  width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 1px; border-radius: 14px; overflow: hidden;
+  transform: translateY(110%); transition: transform .3s var(--ease);
+}
+.sheet-backdrop.show .sheet { transform: none; }
+.sheet-backdrop.hide .sheet { transform: translateY(110%); }
+.sheet-head { background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 14px 16px; text-align: center; font-size: 13px; color: var(--secondary); }
+.sheet-head strong { display: block; font-size: 15px; color: var(--label); margin-bottom: 4px; }
+.sheet-btn {
+  border: 0; padding: 16px; font: inherit; font-size: 18px; color: var(--accent); cursor: pointer;
+  background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.sheet-btn:active { background: var(--fill); }
+.sheet-btn.destructive { color: var(--danger); }
+.sheet-btn.cancel { margin-top: 8px; border-radius: 14px; font-weight: 600; background: var(--bg-elevated); }

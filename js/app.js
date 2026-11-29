@@ -1,6 +1,8 @@
-import { get, getAll, requestPersistence, replaceAll } from './db.js';
+import { get, getAll, requestPersistence, tripKey, currentDb } from './db.js';
 import { VISIBILITY, visibilityOf, parseLocal, relativeUntil, emptyTrip, formatDay, daysUntil, sortDays, sortEntries } from './model.js';
-import { buildExport, shareOrDownload, parseImport, applyImport } from './transfer.js';
+import { buildExport, shareOrDownload } from './transfer.js';
+import { renderTrips, listTrips, importTripFile, createTrip, ensureTripUid, choose } from './trips.js';
+import { deleteDb, switchDb, LEGACY_DB } from './db.js';
 import { loadDemo } from './demo.js';
 import { renderMap, destroyMap } from './map.js';
 import { renderEditor, isUnlocked } from './editor.js';
@@ -11,7 +13,8 @@ import { fileSize } from './editor.js';
 
 const app = document.getElementById('app');
 const objectUrls = [];
-const SEEN_KEY = 'kurztrip-seen-revealed';
+const SEEN_BASE = 'kurztrip-seen-revealed';
+const SEEN_KEY = () => tripKey(SEEN_BASE);
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,10 +38,10 @@ async function loadState() {
 // Merkt sich, welche geheimnisvollen Einträge schon enthüllt gesehen wurden,
 // damit die Enthüllungs-Animation genau einmal läuft.
 function loadSeen() {
-  try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); }
+  try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY()) || '[]')); } catch { return new Set(); }
 }
 function saveSeen(set) {
-  localStorage.setItem(SEEN_KEY, JSON.stringify([...set]));
+  localStorage.setItem(SEEN_KEY(), JSON.stringify([...set]));
 }
 
 // ---------- Hilfen ----------
@@ -94,13 +97,18 @@ function coverFor(state, entries, now) {
 
 function renderHome(state) {
   const { trip, days, entries } = state;
+  const switcher = state.tripCount > 1 ? `<a class="trip-switch" href="#/trips">${icons.gift}<span>${state.tripCount} Trips</span>${icons.chevron}</a>` : '';
   if (!days.length) {
+    const fresh = !state.hasMeta;
     app.innerHTML = `
+      ${switcher}
       <section class="empty">
         <div class="empty-icon">${icons.gift}</div>
-        <h1 class="large-title">Willkommen</h1>
-        <p class="secondary">Hier sind noch keine Reisedaten. Importiere eine Kurztrip-Datei oder probiere die Beispieldaten aus.</p>
-        <a class="btn primary" href="#/einstellungen">Zu den Einstellungen</a>
+        <h1 class="large-title">${fresh ? 'Willkommen' : esc(trip.title || 'Neuer Trip')}</h1>
+        <p class="secondary">${fresh ? 'Hier sind noch keine Reisedaten. Importiere eine Trip-Datei oder lege einen eigenen Trip an.' : 'Dieser Trip hat noch keine Tage.'}</p>
+        <div class="btn-row center-row">
+          ${fresh ? '<a class="btn primary" href="#/trips">Trip importieren oder anlegen</a>' : '<a class="btn primary" href="#/bearbeiten">Trip bearbeiten</a><a class="btn" href="#/trips">Meine Trips</a>'}
+        </div>
       </section>`;
     return;
   }
@@ -109,6 +117,7 @@ function renderHome(state) {
   const cover = (trip.coverImageId && state.images.get(trip.coverImageId)) || coverFor(state, sortEntries(entries), now);
   const next = nextReveal(state, now);
   app.innerHTML = `
+    ${switcher}
     <section class="hero ${cover ? 'has-image' : ''}">
       ${cover ? `<img class="hero-img" src="${imageUrl(cover)}" alt="">` : ''}
       <div class="hero-shade"></div>
@@ -244,7 +253,12 @@ function renderSettings(state) {
     <a href="#/" class="back">${icons.back}<span>Übersicht</span></a>
     <h1 class="large-title">Einstellungen</h1>
 
-    <h2 class="group-title">Reise</h2>
+    <h2 class="group-title">Trips</h2>
+    <div class="group">
+      <a class="row" href="#/trips"><span class="row-icon purple">${icons.gift}</span><span class="row-label">Meine Trips</span><span class="row-value">${esc(state.trip.title || 'Ohne Titel')}</span><span class="chev">${icons.chevron}</span></a>
+    </div>
+
+    <h2 class="group-title">Dieser Trip</h2>
     <div class="group">
       <a class="row" href="#/bearbeiten"><span class="row-icon blue">${icons.pencil}</span><span class="row-label">${isUnlocked() ? 'Weiter bearbeiten' : 'Reise bearbeiten'}</span><span class="row-detail">${icons.lock}</span><span class="chev">${icons.chevron}</span></a>
       <button class="row" id="btn-replay"><span class="row-icon pink">${icons.gift}</span><span class="row-label">Geschenk-Enthüllung abspielen</span><span class="chev">${icons.play}</span></button>
@@ -252,15 +266,15 @@ function renderSettings(state) {
 
     <h2 class="group-title">Daten übertragen</h2>
     <div class="group">
-      <button class="row" id="btn-export" ${total ? '' : 'disabled'}><span class="row-icon green">${icons.share}</span><span class="row-label">Exportieren</span></button>
-      <label class="row"><span class="row-icon orange">${icons.download}</span><span class="row-label">Importieren</span><input id="inp-import" type="file" accept=".json,application/json" hidden></label>
+      <button class="row" id="btn-export" ${total ? '' : 'disabled'}><span class="row-icon green">${icons.share}</span><span class="row-label">Diesen Trip exportieren</span></button>
+      <label class="row"><span class="row-icon orange">${icons.download}</span><span class="row-label">Trip-Datei importieren</span><input id="inp-import" type="file" accept=".json,application/json" hidden></label>
     </div>
-    <p class="group-foot" id="transfer-status" role="status">Alle Reisedaten inklusive Bilder liegen nur auf diesem iPhone. Exportiere sie als Datei und importiere sie auf dem anderen iPhone.</p>
+    <p class="group-foot" id="transfer-status" role="status">Alle Reisedaten inklusive Bilder liegen nur auf diesem iPhone. Exportiere einen Trip als Datei und importiere sie auf dem anderen iPhone. Ein Import ändert nur diesen einen Trip.</p>
 
     <h2 class="group-title">Ausprobieren</h2>
     <div class="group">
-      <button class="row" id="btn-demo"><span class="row-icon gray">${icons.sparkle}</span><span class="row-label">Beispieldaten laden</span></button>
-      <button class="row destructive" id="btn-reset"><span class="row-icon red">${icons.trash}</span><span class="row-label">Alle Daten löschen</span></button>
+      <button class="row" id="btn-demo"><span class="row-icon gray">${icons.sparkle}</span><span class="row-label">Beispiel-Trip anlegen</span></button>
+      <button class="row destructive" id="btn-reset"><span class="row-icon red">${icons.trash}</span><span class="row-label">Diesen Trip löschen</span></button>
     </div>
     <p class="group-foot">Gespeichert: ${state.days.length} Tage, ${state.entries.length} Programmpunkte, ${state.images.size} Bilder, ${state.files.size} Anhänge</p>`;
 
@@ -281,29 +295,33 @@ function renderSettings(state) {
     ev.target.value = '';
     if (!file) return;
     try {
-      const data = await parseImport(file);
-      const when = data.exportedAt ? new Date(data.exportedAt).toLocaleString('de-DE') : 'unbekannt';
-      if (!confirm(`Daten vom ${when} importieren?\n\n${data.days.length} Tage, ${data.entries.length} Programmpunkte, ${data.images.length} Bilder.\nDie Daten auf diesem iPhone werden ersetzt.`)) return;
-      await applyImport(data);
-      status.textContent = 'Import erfolgreich.';
-      route();
+      const target = await importTripFile(file);
+      if (target) { status.textContent = 'Import erfolgreich.'; location.hash = '#/'; safeRoute(); }
     } catch (err) {
       status.textContent = err.message;
     }
   };
   document.getElementById('btn-demo').onclick = async () => {
-    if (total && !confirm('Vorhandene Daten durch Beispieldaten ersetzen?')) return;
+    await createTrip('Beispiel');
     await loadDemo();
-    localStorage.removeItem(SEEN_KEY);
+    localStorage.removeItem(SEEN_KEY());
+    resetUnwrap(); // Beim Beispiel-Trip die Geschenk-Enthüllung zeigen
     location.hash = '#/';
+    safeRoute();
   };
   document.getElementById('btn-reset').onclick = async () => {
-    if (!confirm('Wirklich alle Reisedaten auf diesem iPhone löschen?')) return;
-    await replaceAll({});
-    localStorage.removeItem(SEEN_KEY);
+    const ok = await choose(`„${state.trip.title || 'Ohne Titel'}“ löschen?`, 'Alle Tage, Bilder, Anhänge und die Packliste dieses Trips werden von diesem iPhone entfernt. Andere Trips bleiben erhalten.', [
+      { label: 'Trip löschen', value: true, style: 'destructive' },
+    ]);
+    if (!ok) return;
+    const gone = currentDb();
+    localStorage.removeItem(SEEN_KEY());
     resetUnwrap();
+    await deleteDb(gone);
+    const rest = (await listTrips()).filter((t) => t.name !== gone);
+    await switchDb(rest[0] ? rest[0].name : LEGACY_DB);
     location.hash = '#/';
-    route();
+    safeRoute();
   };
 }
 
@@ -323,6 +341,10 @@ function visibilitySignature(state, now = new Date()) {
 async function route() {
   releaseUrls();
   closeLightbox();
+  await ensureTripUid();
+  // Enthüllung eines anderen Trips schließen, wenn inzwischen gewechselt wurde
+  const openUnwrap = document.querySelector('.unwrap');
+  if (openUnwrap && openUnwrap.dataset.db !== currentDb()) { openUnwrap.remove(); document.body.classList.remove('no-scroll'); }
   const state = await loadState();
   lastSignature = visibilitySignature(state);
   const hash = location.hash.replace(/^#/, '') || '/';
@@ -335,15 +357,21 @@ async function route() {
   else if (page === 'karte') { renderMap(app, state, param ? decodeURIComponent(param) : null); setTab('karte'); }
   else if (page === 'einstellungen') { renderSettings(state); setTab(''); }
   else if (page === 'packliste') { await renderPacking(app); setTab('packliste'); }
+  else if (page === 'trips') { await renderTrips(app, safeRoute); setTab(''); }
   else if (page === 'bearbeiten') { await renderEditor(app, [param, param2], route); setTab(''); }
-  else { renderHome(state); setTab('programm'); }
+  else {
+    state.hasMeta = !!(await get('meta', 'trip'));
+    state.tripCount = (await listTrips()).length;
+    renderHome(state);
+    setTab('programm');
+  }
   window.scrollTo(0, 0);
-  if (!['bearbeiten', 'einstellungen', 'packliste'].includes(page) && state.days.length) maybeShowUnwrap(state.trip);
+  if (!['bearbeiten', 'einstellungen', 'packliste', 'trips'].includes(page) && state.days.length) maybeShowUnwrap(state.trip);
 }
 
 // Freischaltungen live übernehmen, ohne dass die App neu geöffnet werden muss.
 async function checkForReveals() {
-  if (document.hidden || /^#\/(einstellungen|bearbeiten|packliste)/.test(location.hash)) return;
+  if (document.hidden || /^#\/(einstellungen|bearbeiten|packliste|trips)/.test(location.hash)) return;
   const state = await loadState();
   if (visibilitySignature(state) !== lastSignature) route();
 }

@@ -42,7 +42,9 @@ export async function buildExport() {
     packing: data.packing,
   };
   const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
-  const name = `kurztrip-${stamp}.json`;
+  const title = (data.meta[0] && data.meta[0].title) || 'trip';
+  const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'trip';
+  const name = `kurztrip-${slug}-${stamp}.json`;
   return new File([JSON.stringify(payload)], name, { type: 'application/json' });
 }
 

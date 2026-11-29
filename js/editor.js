@@ -1,5 +1,5 @@
 // Bearbeitungsmodus: geschützt durch einen Code, alles wird sofort lokal gespeichert.
-import { get, getAll, put, remove } from './db.js';
+import { get, getAll, put, remove, tripKey } from './db.js';
 import { uid, hashCode, emptyTrip, formatDay, sortDays, sortEntries, visibilityOf, VISIBILITY } from './model.js';
 import { icons } from './icons.js';
 
@@ -10,11 +10,11 @@ function esc(s) {
 }
 
 export function isUnlocked() {
-  return sessionStorage.getItem(UNLOCK_KEY) === '1';
+  return sessionStorage.getItem(tripKey(UNLOCK_KEY)) === '1';
 }
 
 export function lockEditor() {
-  sessionStorage.removeItem(UNLOCK_KEY);
+  sessionStorage.removeItem(tripKey(UNLOCK_KEY));
 }
 
 let flashTimer;
@@ -69,7 +69,7 @@ export async function renderLock(app, onUnlocked) {
       err.textContent = 'Falscher Code.';
       return;
     }
-    sessionStorage.setItem(UNLOCK_KEY, '1');
+    sessionStorage.setItem(tripKey(UNLOCK_KEY), '1');
     onUnlocked();
   };
 }

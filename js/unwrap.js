@@ -3,18 +3,21 @@
 // 2. Reiseticket freirubbeln
 // 3. Konfetti
 
-const KEY = 'kurztrip-unwrapped';
+import { tripKey, currentDb } from './db.js';
+
+const KEY_BASE = 'kurztrip-unwrapped';
+const KEY = () => tripKey(KEY_BASE);
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 export function resetUnwrap() {
-  localStorage.removeItem(KEY);
+  localStorage.removeItem(KEY());
 }
 
 export function maybeShowUnwrap(trip) {
-  if (localStorage.getItem(KEY) || document.querySelector('.unwrap')) return;
+  if (localStorage.getItem(KEY()) || document.querySelector('.unwrap')) return;
   showUnwrap(trip);
 }
 
@@ -31,6 +34,7 @@ function fmtDate(str, withYear) {
 export function showUnwrap(trip) {
   const el = document.createElement('div');
   el.className = 'unwrap';
+  el.dataset.db = currentDb();
   el.innerHTML = `
     <div class="unwrap-stars"></div>
     <div class="unwrap-stage stage-gift">
@@ -98,7 +102,7 @@ export function showUnwrap(trip) {
 
   // --- 3. Fertig ---
   function finish() {
-    localStorage.setItem(KEY, '1');
+    localStorage.setItem(KEY(), '1');
     confetti(3500, 160);
     haptic(60);
     el.querySelector('.scratch-hint').hidden = true;
