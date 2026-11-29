@@ -67,7 +67,7 @@ export async function loadDemo() {
   ];
 
   await replaceAll({
-    meta: [{ id: 'trip', title: 'Wien für zwei', subtitle: 'Ein Wochenende nur für uns', startDate: d1.date, endDate: d2.date, editCodeHash: '' }],
+    meta: [{ id: 'trip', uid: uid(), title: 'Wien für zwei', subtitle: 'Ein Wochenende nur für uns', startDate: d1.date, endDate: d2.date, editCodeHash: '' }],
     days: [d1, d2],
     entries,
     images: [img1, img2, img3, img4],

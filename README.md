@@ -28,13 +28,22 @@ Beim ersten Öffnen mit Reisedaten erscheint ein Geschenk: dreimal antippen, dan
 Unter ⚙︎ → „Geschenk-Enthüllung abspielen“ lässt sie sich erneut zeigen. Ob sie schon gezeigt wurde,
 merkt sich jedes iPhone selbst (wird nicht exportiert).
 
+## Mehrere Trips
+
+Die App kann mehrere Trips nebeneinander verwalten. Unter **Einstellungen → Meine Trips** siehst du alle Trips auf diesem iPhone, kannst zwischen ihnen wechseln, einen neuen anlegen oder einen löschen. Sobald es mehr als einen Trip gibt, erscheint auf der Startseite oben ein Knopf zum Wechseln.
+
+- Jeder Trip hat eigene Tage, Bilder, Anhänge, eine eigene Packliste, einen eigenen Bearbeitungscode und eine eigene Geschenk-Enthüllung.
+- „Diesen Trip exportieren" speichert nur den gerade geöffneten Trip.
+- Beim Importieren wird erkannt, ob es den Trip schon gibt. Dann kannst du ihn aktualisieren oder als zusätzlichen Trip hinzufügen. Andere Trips bleiben immer unverändert.
+- Löschen entfernt nur den gewählten Trip.
+
 ## Daten auf ein anderes iPhone übertragen
 
-1. In der App oben rechts auf ⚙︎ tippen und **Exportieren** wählen.
+1. In der App oben rechts auf ⚙︎ tippen und **Diesen Trip exportieren** wählen.
 2. Die Datei per AirDrop oder Nachricht schicken bzw. in „Dateien“ sichern.
-3. Auf dem anderen iPhone in der App unter ⚙︎ **Importieren** wählen und die Datei auswählen.
+3. Auf dem anderen iPhone in der App unter ⚙︎ **Trip-Datei importieren** wählen und die Datei auswählen.
 
-Der Import ersetzt die Daten auf dem Zielgerät vollständig.
+Gibt es den Trip dort schon, fragt die App, ob er aktualisiert oder zusätzlich angelegt werden soll. Andere Trips auf dem Zielgerät bleiben unberührt.
 
 ## Reise bearbeiten
 
