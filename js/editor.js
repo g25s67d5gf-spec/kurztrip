@@ -1,6 +1,7 @@
 // Bearbeitungsmodus: geschützt durch einen Code, alles wird sofort lokal gespeichert.
 import { get, getAll, put, remove } from './db.js';
 import { uid, hashCode, emptyTrip, formatDay, sortDays, sortEntries, visibilityOf, VISIBILITY } from './model.js';
+import { icons } from './icons.js';
 
 const UNLOCK_KEY = 'kurztrip-edit-unlocked';
 
@@ -38,7 +39,7 @@ export async function renderLock(app, onUnlocked) {
   const hasCode = !!trip.editCodeHash;
   app.innerHTML = `
     <section class="card lock">
-      <div class="lock-icon">🎁</div>
+      <div class="lock-icon">${icons.gift}</div>
       <h1>Stopp!</h1>
       <p>Hier geht es zum <strong>Bearbeitungsmodus</strong>. Dort ist die ganze Reise zu sehen,
       inklusive aller Überraschungen.</p>
@@ -76,50 +77,46 @@ export async function renderLock(app, onUnlocked) {
 // ---------- Sichtbarkeit (für Tage und Programmpunkte) ----------
 
 function modeOf(item) {
-  if (!item.revealAt) return 'open';
-  return item.teaserAt ? 'mystery' : 'hidden';
+  return item.revealAt ? 'mystery' : 'open';
 }
 
-function visibilityFields(item, withTeaserText) {
+function visibilityFields(item) {
   const mode = modeOf(item);
   return `
     <fieldset class="vis" data-mode="${mode}">
       <legend>Sichtbarkeit</legend>
-      <label>Wann zu sehen?
-        <select name="mode">
-          <option value="open" ${mode === 'open' ? 'selected' : ''}>Sofort sichtbar</option>
-          <option value="hidden" ${mode === 'hidden' ? 'selected' : ''}>Verborgen bis …</option>
-          <option value="mystery" ${mode === 'mystery' ? 'selected' : ''}>Erst geheimnisvoll, dann sichtbar</option>
-        </select>
-      </label>
-      <label class="only-mystery">Geheimnisvoll angedeutet ab
-        <input type="datetime-local" name="teaserAt" value="${esc(item.teaserAt)}">
-      </label>
-      ${withTeaserText ? `<label class="only-mystery">Andeutung (z. B. „Bequeme Schuhe anziehen!“)
-        <input type="text" name="teaser" value="${esc(item.teaser)}"></label>` : ''}
-      <label class="not-open">Komplett sichtbar ab
+      <div class="segmented" role="radiogroup">
+        <label><input type="radio" name="mode" value="open" ${mode === 'open' ? 'checked' : ''}><span>Sofort sichtbar</span></label>
+        <label><input type="radio" name="mode" value="mystery" ${mode === 'mystery' ? 'checked' : ''}><span>✨ Geheimnisvoll</span></label>
+      </div>
+      <p class="hint only-mystery">Bis zur Enthüllung sind nur Titel, Uhrzeit und die Andeutung zu sehen. Ort, Beschreibung und Bilder bleiben verborgen, das erste Bild erscheint stark verschwommen.</p>
+      <label class="only-mystery">Andeutung (optional, z. B. „Bequeme Schuhe anziehen!“)
+        <input type="text" name="teaser" value="${esc(item.teaser)}"></label>
+      <label class="only-mystery">Enthüllen am
         <input type="datetime-local" name="revealAt" value="${esc(item.revealAt)}">
       </label>
     </fieldset>`;
 }
 
-function readVisibility(form, item) {
+function readVisibility(form, item, defaultReveal = '') {
   const mode = form.elements.mode.value;
   form.querySelector('.vis').dataset.mode = mode;
-  const revealAt = form.elements.revealAt.value;
-  const teaserAt = form.elements.teaserAt.value;
   if (mode === 'open') return { ...item, revealAt: '', teaserAt: '' };
-  // Ohne Datum bleibt der Eintrag sichtbar, damit nichts versehentlich verschwindet.
-  if (mode === 'hidden') return { ...item, revealAt, teaserAt: '' };
-  return { ...item, revealAt, teaserAt, teaser: form.elements.teaser ? form.elements.teaser.value : item.teaser };
+  let revealAt = form.elements.revealAt.value;
+  if (!revealAt) {
+    // Ohne Datum: standardmäßig zum Beginn des Programmpunkts enthüllen.
+    revealAt = defaultReveal;
+    if (revealAt) form.elements.revealAt.value = revealAt;
+  }
+  return { ...item, revealAt, teaserAt: '', teaser: form.elements.teaser.value.trim() };
 }
 
 function badge(item) {
+  if (modeOf(item) === 'open') return '';
   const v = visibilityOf(item);
-  const mode = modeOf(item);
-  if (mode === 'open') return '';
-  const label = v === VISIBILITY.VISIBLE ? 'freigeschaltet' : v === VISIBILITY.MYSTERY ? 'geheimnisvoll' : 'verborgen';
-  return `<span class="badge badge-${v}">${label}</span>`;
+  return v === VISIBILITY.VISIBLE
+    ? '<span class="badge badge-visible">enthüllt</span>'
+    : '<span class="badge badge-mystery">✨ geheimnisvoll</span>';
 }
 
 // ---------- Übersicht ----------
@@ -129,8 +126,8 @@ async function renderOverview(app) {
   const days = sortDays(await getAll('days'));
   const entries = await getAll('entries');
   app.innerHTML = `
-    <div class="edit-bar"><span>✏️ Bearbeitungsmodus</span><button id="btn-lock" class="btn small">Beenden</button></div>
-    <h1>Reise bearbeiten</h1>
+    <div class="edit-bar"><span>${icons.pencil} Bearbeitungsmodus</span><button id="btn-lock" class="btn small">Beenden</button></div>
+    <h1 class="large-title">Reise bearbeiten</h1>
     <form id="trip-form" class="card form">
       <label>Titel<input name="title" value="${esc(trip.title)}"></label>
       <label>Untertitel<input name="subtitle" value="${esc(trip.subtitle)}" placeholder="z. B. Ein Wochenende nur für uns"></label>
@@ -139,7 +136,7 @@ async function renderOverview(app) {
         <label>Letzter Tag<input type="date" name="endDate" value="${esc(trip.endDate)}"></label>
       </div>
     </form>
-    <h2>Tage</h2>
+    <h2 class="section-title">Tage</h2>
     <ol class="edit-list">
       ${days.map((d, i) => `<li><a class="card edit-item" href="#/bearbeiten/tag/${encodeURIComponent(d.id)}">
         <span><strong>Tag ${i + 1}: ${esc(d.title || 'Ohne Titel')}</strong> ${badge(d)}<br>
@@ -192,18 +189,17 @@ async function renderDayEditor(app, dayId) {
   if (!day) { location.hash = '#/bearbeiten'; return; }
   const entries = sortEntries((await getAll('entries')).filter((e) => e.dayId === dayId));
   app.innerHTML = `
-    <a href="#/bearbeiten" class="back">‹ Alle Tage</a>
+    <a href="#/bearbeiten" class="back">${icons.back}<span>Alle Tage</span></a>
     <form id="day-form" class="card form">
       <label>Datum<input type="date" name="date" value="${esc(day.date)}"></label>
       <label>Titel<input name="title" value="${esc(day.title)}" placeholder="z. B. Anreise"></label>
       <label>Beschreibung<textarea name="description" rows="2">${esc(day.description)}</textarea></label>
-      ${visibilityFields(day, false)}
     </form>
-    <h2>Programmpunkte</h2>
-    <p class="muted small">Zum Umsortieren am Griff ☰ ziehen.</p>
+    <h2 class="section-title">Programmpunkte</h2>
+    <p class="muted small">Zum Umsortieren am Griff ⠿ links ziehen.</p>
     <ol id="entry-list" class="edit-list">
       ${entries.map((e) => `<li data-id="${esc(e.id)}" class="card edit-item">
-        <span class="handle" aria-label="Verschieben">☰</span>
+        <span class="handle" aria-label="Verschieben">${icons.grip}</span>
         <a class="grow" href="#/bearbeiten/eintrag/${encodeURIComponent(e.id)}">
           <strong>${esc(e.start || '--:--')} ${esc(e.title || 'Ohne Titel')}</strong> ${badge(e)}<br>
           <span class="muted small">${esc(e.place?.name || 'kein Ort')} · ${(e.imageIds || []).length} Bilder</span>
@@ -215,7 +211,7 @@ async function renderDayEditor(app, dayId) {
   const form = document.getElementById('day-form');
   form.addEventListener('change', async () => {
     const f = form.elements;
-    const updated = readVisibility(form, { ...day, date: f.date.value, title: f.title.value.trim(), description: f.description.value.trim() });
+    const updated = { ...day, date: f.date.value, title: f.title.value.trim(), description: f.description.value.trim(), revealAt: '', teaserAt: '' };
     Object.assign(day, updated);
     await put('days', day);
     flash();
@@ -347,7 +343,7 @@ async function renderEntryEditor(app, entryId) {
   const urls = images.map((img) => URL.createObjectURL(img.blob));
 
   app.innerHTML = `
-    <a href="#/bearbeiten/tag/${encodeURIComponent(entry.dayId)}" class="back">‹ Zurück zum Tag</a>
+    <a href="#/bearbeiten/tag/${encodeURIComponent(entry.dayId)}" class="back">${icons.back}<span>Zurück zum Tag</span></a>
     <form id="entry-form" class="card form">
       <label>Titel<input name="title" value="${esc(entry.title)}" placeholder="z. B. Abendessen im …"></label>
       <div class="row">
@@ -358,7 +354,7 @@ async function renderEntryEditor(app, entryId) {
         <select name="dayId">${days.map((d, i) => `<option value="${esc(d.id)}" ${d.id === entry.dayId ? 'selected' : ''}>Tag ${i + 1}: ${esc(d.title || formatDay(d.date))}</option>`).join('')}</select>
       </label>
       <label>Beschreibung<textarea name="description" rows="4">${esc(entry.description)}</textarea></label>
-      ${visibilityFields(entry, true)}
+      ${visibilityFields(entry)}
       <fieldset>
         <legend>Ort</legend>
         <label>Name des Ortes<input name="placeName" value="${esc(entry.place?.name)}"></label>
@@ -374,10 +370,12 @@ async function renderEntryEditor(app, entryId) {
     </form>
     <section class="card">
       <h2>Bilder</h2>
-      <p class="muted small">Zum Umsortieren ziehen. Das erste Bild wird zuerst gezeigt.</p>
+      <p class="muted small">Zum Umsortieren den Griff ⠿ unten links am Bild ziehen. Das erste Bild ist das Titelbild.</p>
       <ul id="image-list" class="image-grid">
-        ${images.map((img, i) => `<li data-id="${esc(img.id)}"><img src="${urls[i]}" alt="">
-          <button type="button" class="img-del" aria-label="Bild löschen">✕</button></li>`).join('')}
+        ${images.map((img, i) => `<li data-id="${esc(img.id)}"><img src="${urls[i]}" alt="" draggable="false">
+          ${i === 0 ? '<span class="img-cover">Titelbild</span>' : ''}
+          <span class="img-handle" aria-label="Verschieben">${icons.grip}</span>
+          <button type="button" class="img-del" aria-label="Bild löschen">${icons.close}</button></li>`).join('')}
       </ul>
       <label class="btn primary">+ Bilder hinzufügen<input id="inp-images" type="file" accept="image/*" multiple hidden></label>
       <p id="img-status" class="status"></p>
@@ -394,7 +392,7 @@ async function renderEntryEditor(app, entryId) {
     const updated = readVisibility(form, {
       ...entry, title: f.title.value.trim(), start: f.start.value, end: f.end.value,
       description: f.description.value.trim(), dayId: f.dayId.value, place,
-    });
+    }, (() => { const d = days.find((x) => x.id === f.dayId.value); return d && d.date ? `${d.date}T${f.start.value || '09:00'}` : ''; })());
     if (updated.dayId !== entry.dayId) {
       updated.order = (await getAll('entries')).filter((e) => e.dayId === updated.dayId).length;
       document.querySelector('a.back').href = `#/bearbeiten/tag/${encodeURIComponent(updated.dayId)}`;
@@ -418,9 +416,11 @@ async function renderEntryEditor(app, entryId) {
   const list = document.getElementById('image-list');
   if (window.Sortable) {
     window.Sortable.create(list, {
-      animation: 150, forceFallback: true, fallbackTolerance: 3, filter: '.img-del', preventOnFilter: false, delay: 250, delayOnTouchOnly: true,
+      handle: '.img-handle', animation: 150, forceFallback: true, fallbackTolerance: 3,
       onEnd: async () => {
         entry.imageIds = [...list.querySelectorAll('li')].map((li) => li.dataset.id);
+        list.querySelectorAll('.img-cover').forEach((c) => c.remove());
+        list.querySelector('li')?.insertAdjacentHTML('beforeend', '<span class="img-cover">Titelbild</span>');
         await put('entries', entry);
         flash('Reihenfolge gespeichert');
       },

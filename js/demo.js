@@ -23,6 +23,8 @@ export async function loadDemo() {
 
   const img1 = { id: uid(), type: 'image/jpeg', blob: await placeholderImage('Altstadt', '#2f6690') };
   const img2 = { id: uid(), type: 'image/jpeg', blob: await placeholderImage('Hotel', '#3a7d44') };
+  const img3 = { id: uid(), type: 'image/jpeg', blob: await placeholderImage('Riesenrad', '#c2410c') };
+  const img4 = { id: uid(), type: 'image/jpeg', blob: await placeholderImage('Dinner', '#7c3aed') };
 
   const d1 = { id: uid(), date: iso(addDays(0)), title: 'Anreise', description: 'Los geht es!', revealAt: '' };
   const d2 = { id: uid(), date: iso(addDays(1)), title: 'Überraschungstag', description: '', revealAt: '' };
@@ -34,16 +36,16 @@ export async function loadDemo() {
       place: { name: 'Hotel am Fluss', lat: 48.2082, lng: 16.3738 }, imageIds: [img2.id], teaserAt: '', teaser: '', revealAt: '' },
     { id: uid(), dayId: d1.id, order: 2, title: 'Spaziergang durch die Altstadt', description: 'Ganz entspannt.', start: '16:00', end: '18:00',
       place: { name: 'Altstadt', lat: 48.2086, lng: 16.3725 }, imageIds: [img1.id], teaserAt: '', teaser: '', revealAt: '' },
-    { id: uid(), dayId: d2.id, order: 0, title: 'Riesenrad im Prater', description: 'Das wird ein Spaß.', start: '15:00', end: '17:00',
-      place: { name: 'Wiener Riesenrad', lat: 48.2166, lng: 16.3959 }, imageIds: [], teaserAt: `${iso(addDays(0))}T00:00`, teaser: 'Bequeme Schuhe anziehen!', revealAt: `${iso(addDays(1))}T14:00` },
-    { id: uid(), dayId: d2.id, order: 1, title: 'Abendessen', description: 'Noch völlig geheim.', start: '19:30', end: '',
-      place: null, imageIds: [], teaserAt: '', teaser: '', revealAt: `${iso(addDays(1))}T19:00` },
+    { id: uid(), dayId: d2.id, order: 0, title: 'Ein Nachmittag ganz weit oben', description: 'Eine Runde im Wiener Riesenrad mit Blick über die ganze Stadt.', start: '15:00', end: '17:00',
+      place: { name: 'Wiener Riesenrad', lat: 48.2166, lng: 16.3959 }, imageIds: [img3.id], teaserAt: '', teaser: 'Bequeme Schuhe anziehen!', revealAt: `${iso(addDays(1))}T14:00` },
+    { id: uid(), dayId: d2.id, order: 1, title: 'Abendessen', description: 'Ein Tisch mit Aussicht ist reserviert.', start: '19:30', end: '',
+      place: { name: 'Restaurant am Kahlenberg', lat: 48.2753, lng: 16.3330 }, imageIds: [img4.id], teaserAt: '', teaser: 'Etwas Schickes anziehen', revealAt: `${iso(addDays(1))}T19:00` },
   ];
 
   await replaceAll({
-    meta: [{ id: 'trip', title: 'Demo-Kurztrip', subtitle: `Beispieldaten ${year}`, startDate: d1.date, endDate: d2.date, editCodeHash: '' }],
+    meta: [{ id: 'trip', title: 'Wien für zwei', subtitle: 'Ein Wochenende nur für uns', startDate: d1.date, endDate: d2.date, editCodeHash: '' }],
     days: [d1, d2],
     entries,
-    images: [img1, img2],
+    images: [img1, img2, img3, img4],
   });
 }

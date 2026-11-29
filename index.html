@@ -6,8 +6,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-title" content="Kurztrip">
-  <meta name="theme-color" content="#1f3a5f">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <title>Kurztrip</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -18,12 +20,12 @@
 <body>
   <header class="topbar">
     <a href="#/" class="brand" id="brand">Kurztrip</a>
-    <a href="#/einstellungen" class="icon-btn" aria-label="Einstellungen">⚙︎</a>
+    <a href="#/einstellungen" class="icon-btn" aria-label="Einstellungen" data-icon="gear"></a>
   </header>
   <main id="app" aria-live="polite"></main>
   <nav class="tabbar">
-    <a href="#/" data-tab="programm"><span aria-hidden="true">🗓</span>Programm</a>
-    <a href="#/karte" data-tab="karte"><span aria-hidden="true">🗺</span>Karte</a>
+    <a href="#/" data-tab="programm"><span class="tab-ico"></span>Programm</a>
+    <a href="#/karte" data-tab="karte"><span class="tab-ico"></span>Karte</a>
   </nav>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="vendor/sortable/Sortable.min.js"></script>
