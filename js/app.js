@@ -423,8 +423,20 @@ document.querySelector('[data-tab=programm] .tab-ico').innerHTML = icons.calenda
 document.querySelector('[data-tab=karte] .tab-ico').innerHTML = icons.map;
 document.querySelector('[data-tab=packliste] .tab-ico').innerHTML = icons.bag;
 
-window.addEventListener('hashchange', route);
-route();
+async function safeRoute() {
+  try {
+    await route();
+  } catch (err) {
+    console.error(err);
+    app.innerHTML = `<section class="empty"><h1 class="large-title">Hoppla</h1>
+      <p class="secondary">Beim Anzeigen ist ein Fehler aufgetreten. Deine Daten sind sicher.</p>
+      <p class="secondary small">${esc(err && err.message)}</p>
+      <button class="btn primary" onclick="location.reload()">Neu laden</button></section>`;
+  }
+}
+
+window.addEventListener('hashchange', safeRoute);
+safeRoute();
 requestPersistence();
 
 if ('serviceWorker' in navigator) {

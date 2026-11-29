@@ -680,3 +680,10 @@ legend { font-size: 15px; font-weight: 600; padding: 0 0 8px; color: var(--label
 .pack-del .ico { width: 16px; height: 16px; }
 .pack-actions { justify-content: center; margin-top: 22px; }
 @keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* Notfall-Anzeige, falls die App nicht startet */
+.boot-error {
+  position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 24px; text-align: center; background: var(--bg); color: var(--label);
+}
+.boot-error .btn { margin-top: 12px; }
