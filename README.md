@@ -22,6 +22,10 @@ zwischen Geräten übertragen.
 - Der Tab **Packliste** ist für beide da und braucht keinen Code: Dinge nach Kategorie hinzufügen, abhaken,
   Vorschläge laden. Anhänge und Packliste werden mit exportiert.
 
+## Anderer Titel für Geheimnisse
+
+Bei einem geheimnisvollen Programmpunkt kannst du im Bearbeitungsmodus „Anderen Titel zeigen, solange es geheim ist“ anhaken und einen Ersatztitel eingeben. Bis zur Enthüllung erscheint dann dieser Titel, danach der echte. Ohne Haken wird wie bisher der echte Titel gezeigt.
+
 ## Geschenk-Enthüllung
 
 Beim ersten Öffnen mit Reisedaten erscheint ein Geschenk: dreimal antippen, dann das Reiseticket freirubbeln.

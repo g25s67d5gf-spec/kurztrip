@@ -391,7 +391,7 @@ label.btn.primary { color: #fff; }
 .error { color: var(--danger); min-height: 1.2em; font-weight: 600; font-size: 15px; }
 
 .form label { display: block; font-size: 13px; font-weight: 500; color: var(--secondary); margin-bottom: 14px; }
-.form input:not([type=radio]), .form select, .form textarea, .search-row input {
+.form input:not([type=radio]):not([type=checkbox]), .form select, .form textarea, .search-row input {
   display: block; width: 100%; margin-top: 6px; padding: 11px 12px;
   font: inherit; font-size: 17px; color: var(--label);
   background: var(--fill); border: 0; border-radius: 10px;
@@ -754,3 +754,8 @@ legend { font-size: 15px; font-weight: 600; padding: 0 0 8px; color: var(--label
 .sheet-btn:active { background: var(--fill); }
 .sheet-btn.destructive { color: var(--danger); }
 .sheet-btn.cancel { margin-top: 8px; border-radius: 14px; font-weight: 600; background: var(--bg-elevated); }
+
+/* Alternativer Titel für Geheimnisse */
+.form label.check-row { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--label); }
+.form label.check-row input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
+.vis .alt-title[hidden] { display: none !important; }

@@ -1,5 +1,5 @@
 // Offline-Cache für den App-Code. Die Reisedaten liegen getrennt in IndexedDB.
-const CACHE = 'kurztrip-v10';
+const CACHE = 'kurztrip-v11';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/model.js', 'js/transfer.js', 'js/demo.js', 'js/map.js', 'js/editor.js', 'js/icons.js', 'js/unwrap.js', 'js/packing.js', 'js/trips.js',
