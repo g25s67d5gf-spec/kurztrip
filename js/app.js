@@ -176,7 +176,7 @@ function renderEntry(e, state, now, seen, freshlyRevealed) {
         <div class="mystery-shimmer"></div>
         <div class="mystery-content">
           <span class="mystery-badge">${icons.lock} Geheimnis</span>
-          <h3>${esc(e.title || 'Überraschung')}</h3>
+          <h3>${esc(e.mysteryTitle || e.title || 'Überraschung')}</h3>
           ${time ? `<p class="mystery-time">${esc(time)}</p>` : ''}
           ${e.teaser ? `<p class="mystery-teaser">„${esc(e.teaser)}“</p>` : ''}
           ${reveal ? `<p class="mystery-when">${icons.sparkle} Wird enthüllt ${esc(relativeUntil(reveal, now))}</p>` : ''}

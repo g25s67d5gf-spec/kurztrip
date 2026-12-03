@@ -89,7 +89,10 @@ function visibilityFields(item) {
         <label><input type="radio" name="mode" value="open" ${mode === 'open' ? 'checked' : ''}><span>Sofort sichtbar</span></label>
         <label><input type="radio" name="mode" value="mystery" ${mode === 'mystery' ? 'checked' : ''}><span>✨ Geheimnisvoll</span></label>
       </div>
-      <p class="hint only-mystery">Bis zur Enthüllung sind nur Titel, Uhrzeit und die Andeutung zu sehen. Ort, Beschreibung und Bilder bleiben verborgen, das erste Bild erscheint stark verschwommen.</p>
+      <p class="hint only-mystery">Bis zur Enthüllung sind nur Titel (oder ein anderer Titel, falls gewählt), Uhrzeit und die Andeutung zu sehen. Ort, Beschreibung und Bilder bleiben verborgen, das erste Bild erscheint stark verschwommen.</p>
+      <label class="only-mystery check-row"><input type="checkbox" name="useAltTitle" ${item.mysteryTitle ? 'checked' : ''}><span>Anderen Titel zeigen, solange es geheim ist</span></label>
+      <label class="only-mystery alt-title" ${item.mysteryTitle ? '' : 'hidden'}>Titel bis zur Enthüllung
+        <input type="text" name="mysteryTitle" value="${esc(item.mysteryTitle)}" placeholder="z. B. Eine kleine Überraschung"></label>
       <label class="only-mystery">Andeutung (optional, z. B. „Bequeme Schuhe anziehen!“)
         <input type="text" name="teaser" value="${esc(item.teaser)}"></label>
       <label class="only-mystery">Enthüllen am
@@ -102,13 +105,16 @@ function readVisibility(form, item, defaultReveal = '') {
   const mode = form.elements.mode.value;
   form.querySelector('.vis').dataset.mode = mode;
   if (mode === 'open') return { ...item, revealAt: '', teaserAt: '' };
+  const useAlt = form.elements.useAltTitle.checked;
+  form.querySelector('.alt-title').hidden = !useAlt;
+  const mysteryTitle = useAlt ? form.elements.mysteryTitle.value.trim() : '';
   let revealAt = form.elements.revealAt.value;
   if (!revealAt) {
     // Ohne Datum: standardmäßig zum Beginn des Programmpunkts enthüllen.
     revealAt = defaultReveal;
     if (revealAt) form.elements.revealAt.value = revealAt;
   }
-  return { ...item, revealAt, teaserAt: '', teaser: form.elements.teaser.value.trim() };
+  return { ...item, revealAt, teaserAt: '', teaser: form.elements.teaser.value.trim(), mysteryTitle };
 }
 
 function badge(item) {
