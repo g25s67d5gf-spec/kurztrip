@@ -18,7 +18,7 @@ export function resetUnwrap() {
 
 export function maybeShowUnwrap(trip) {
   if (localStorage.getItem(KEY()) || document.querySelector('.unwrap')) return;
-  showUnwrap(trip);
+  showUnwrap(trip, { instant: true });
 }
 
 function haptic(ms = 10) {
@@ -31,7 +31,8 @@ function fmtDate(str, withYear) {
   return d.toLocaleDateString('de-DE', withYear ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-export function showUnwrap(trip) {
+/** instant: sofort deckend zeigen, damit Titel und Titelbild der Startseite nicht kurz durchscheinen. */
+export function showUnwrap(trip, { instant = false } = {}) {
   const el = document.createElement('div');
   el.className = 'unwrap';
   el.dataset.db = currentDb();
@@ -67,7 +68,8 @@ export function showUnwrap(trip) {
     </div>`;
   document.body.appendChild(el);
   document.body.classList.add('no-scroll');
-  requestAnimationFrame(() => el.classList.add('show'));
+  if (instant) el.classList.add('instant', 'show');
+  else requestAnimationFrame(() => el.classList.add('show'));
 
   // --- 1. Geschenk ---
   const gift = el.querySelector('.gift');

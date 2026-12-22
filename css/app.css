@@ -482,6 +482,7 @@ legend { font-size: 15px; font-weight: 600; padding: 0 0 8px; color: var(--label
   padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
 }
 .unwrap.show { opacity: 1; }
+.unwrap.instant.show { transition: none; }
 .unwrap.hide { opacity: 0; }
 .unwrap-stars {
   position: absolute; inset: 0; pointer-events: none;
