@@ -55,6 +55,7 @@ Gibt es den Trip dort schon, fragt die App, ob er aktualisiert oder zusätzlich 
 2. Beim ersten Mal einen Code festlegen, danach den Code eingeben. Der Code wird beim Export mitgenommen.
 3. Tage und Programmpunkte anlegen. Programmpunkte am Griff ☰ ziehen, um sie umzusortieren.
    Bilder am Griff ⠿ unten links am Bild ziehen. Das erste Bild ist das Titelbild.
+   Unter **Bild des Tages** bekommt ein Tag ein eigenes Bild für die Übersicht. Ohne eigenes Bild wird das erste sichtbare Bild eines Programmpunkts genommen.
 4. Für jeden Programmpunkt die **Sichtbarkeit** festlegen:
    - *Sofort sichtbar*
    - *Geheimnisvoll*: bis zum Enthüllungszeitpunkt sind nur Titel, Uhrzeit und eine optionale Andeutung zu sehen,
