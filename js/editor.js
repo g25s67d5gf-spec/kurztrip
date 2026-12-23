@@ -278,6 +278,8 @@ async function renderDayEditor(app, dayId) {
   const day = await get('days', dayId);
   if (!day) { location.hash = '#/bearbeiten'; return; }
   const entries = sortEntries((await getAll('entries')).filter((e) => e.dayId === dayId));
+  const coverImg = day.coverImageId ? await get('images', day.coverImageId) : null;
+  const coverUrl = coverImg ? URL.createObjectURL(coverImg.blob) : '';
   app.innerHTML = `
     <a href="#/bearbeiten" class="back">${icons.back}<span>Alle Tage</span></a>
     <form id="day-form" class="card form">
@@ -285,6 +287,18 @@ async function renderDayEditor(app, dayId) {
       <label>Titel<input name="title" value="${esc(day.title)}" placeholder="z. B. Anreise"></label>
       <label>Beschreibung<textarea name="description" rows="2">${esc(day.description)}</textarea></label>
     </form>
+    <section class="card">
+      <h2>Bild des Tages</h2>
+      <p class="muted small">Erscheint in der Übersicht neben dem Tag und ist dort immer sofort sichtbar, auch wenn Programmpunkte noch geheim sind. Ohne eigenes Bild wird das erste sichtbare Bild eines Programmpunkts genommen.</p>
+      <div class="day-cover-row">
+        ${coverUrl ? `<span class="day-thumb"><img src="${coverUrl}" alt="Bild des Tages"></span>` : ''}
+        <div class="btn-row">
+          <label class="btn primary">${coverUrl ? 'Bild ändern' : 'Bild wählen'}<input id="inp-day-cover" type="file" accept="image/*" hidden></label>
+          ${coverUrl ? '<button id="btn-day-cover-del" class="btn danger" type="button">Entfernen</button>' : ''}
+        </div>
+      </div>
+      <p id="day-cover-status" class="status" role="status"></p>
+    </section>
     <h2 class="section-title">Programmpunkte</h2>
     <p class="muted small">Zum Umsortieren am Griff ⠿ links ziehen.</p>
     <ol id="entry-list" class="edit-list">
@@ -299,14 +313,43 @@ async function renderDayEditor(app, dayId) {
     <button id="btn-del-day" class="btn danger wide">Tag löschen</button>`;
 
   const form = document.getElementById('day-form');
-  form.addEventListener('change', async () => {
+  const saveForm = async () => {
     const f = form.elements;
     if (f.date.value !== day.date) await moveDayToDate(day, f.date.value, await getAll('entries'));
     const updated = { ...day, date: f.date.value, title: f.title.value.trim(), description: f.description.value.trim(), revealAt: '', teaserAt: '' };
     Object.assign(day, updated);
     await put('days', day);
-    flash();
-  });
+  };
+  form.addEventListener('change', async () => { await saveForm(); flash(); });
+
+  const setDayCover = async (imageId) => {
+    const old = day.coverImageId;
+    day.coverImageId = imageId;
+    // Gerade getippten Text mitspeichern, weil die Seite danach neu gezeichnet wird.
+    if (form.isConnected) await saveForm();
+    else await put('days', day);
+    if (old) await remove('images', old);
+    if (coverUrl) URL.revokeObjectURL(coverUrl);
+    flash(imageId ? 'Bild gespeichert' : 'Bild entfernt');
+    // Nur neu zeichnen, wenn dieser Tag inzwischen nicht verlassen wurde.
+    if (form.isConnected) await renderDayEditor(app, dayId);
+  };
+  document.getElementById('inp-day-cover').onchange = async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    const status = document.getElementById('day-cover-status');
+    status.textContent = 'Bild wird vorbereitet …';
+    try {
+      const img = { id: uid(), type: 'image/jpeg', blob: await compressImage(file) };
+      await put('images', img);
+      await setDayCover(img.id);
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  };
+  const coverDel = document.getElementById('btn-day-cover-del');
+  if (coverDel) coverDel.onclick = () => setDayCover('');
 
   if (window.Sortable) {
     window.Sortable.create(document.getElementById('entry-list'), {
@@ -331,6 +374,7 @@ async function renderDayEditor(app, dayId) {
   document.getElementById('btn-del-day').onclick = async () => {
     if (!confirm(`Diesen Tag mit ${entries.length} Programmpunkten löschen?`)) return;
     for (const e of entries) await deleteEntry(e);
+    if (day.coverImageId) await remove('images', day.coverImageId);
     await remove('days', dayId);
     location.hash = '#/bearbeiten';
   };

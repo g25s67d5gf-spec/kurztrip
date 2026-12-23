@@ -139,7 +139,7 @@ function renderHome(state) {
       ${days.map((d, i) => {
         const dayEntries = sortEntries(entries.filter((e) => e.dayId === d.id));
         const mysteries = dayEntries.filter((e) => visibilityOf(e, now) === VISIBILITY.MYSTERY).length;
-        const img = coverFor(state, dayEntries, now);
+        const img = (d.coverImageId && state.images.get(d.coverImageId)) || coverFor(state, dayEntries, now);
         return `<li><a class="day-card" href="#/tag/${encodeURIComponent(d.id)}">
           <span class="day-thumb ${img ? '' : 'placeholder'}">${img ? `<img src="${imageUrl(img)}" alt="">` : `<span>${i + 1}</span>`}</span>
           <span class="day-text">

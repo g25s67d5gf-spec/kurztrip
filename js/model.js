@@ -1,7 +1,7 @@
 // Datenmodell der Reise und die Freischalt-Logik.
 //
 // meta    { id: 'trip', title, subtitle, startDate: 'YYYY-MM-DD', endDate, editCodeHash }
-// days    { id, date: 'YYYY-MM-DD', title, description, revealAt }
+// days    { id, date: 'YYYY-MM-DD', title, description, revealAt, coverImageId }
 // entries { id, dayId, order, title, description, start: 'HH:MM', end: 'HH:MM',
 //           place: { name, lat, lng } | null, imageIds: [],
 //           teaserAt, teaser, revealAt }

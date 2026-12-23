@@ -701,6 +701,11 @@ legend { font-size: 15px; font-weight: 600; padding: 0 0 8px; color: var(--label
 .cover-preview::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.6)); }
 .cover-title { position: relative; z-index: 1; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
 
+/* Eigenes Bild pro Tag: Vorschau quadratisch wie in der Übersicht */
+.day-cover-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.day-cover-row .day-thumb { width: 88px; height: 88px; border-radius: 18px; }
+.day-cover-row .btn-row { margin-top: 0; }
+
 /* ---------- Mehrere Trips ---------- */
 .row-icon.purple { background: var(--purple); }
 .row-value { color: var(--secondary); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
